@@ -757,3 +757,4 @@ label.btn { cursor: pointer; }
 .scan-items li { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .scan-grams { width: 84px; min-height: 40px; }
 .conf-low { color: var(--ink-3); }
+.px-mark { display: block; flex: none; border-radius: 22.6%; filter: drop-shadow(0 4px 12px rgba(255, 90, 31, 0.25)); }

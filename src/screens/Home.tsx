@@ -1,4 +1,5 @@
 import { TrainTodayCard } from './FriendsExtras';
+import { PxMark } from '../components/PxMark';
 import { EventTodayCard } from './EventsPayments';
 import { ComingUpCard } from '../components/ComingUp';
 import { upcomingAdvice } from '../lib/upcoming';
@@ -123,7 +124,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
     <div className="page dash" data-focus={focus ? 'on' : 'off'}>
       <Reveal i={i++} className="dash-top">
         <div className="row" style={{ gap: 10 }}>
-          <span className="px-avatar" aria-hidden>{BRAND.monogram}</span>
+          <PxMark size={40} />
           <div><b>{BRAND.name}</b><div className="small muted" data-testid="home-status">{cloudState.session ? (cloudState.sync === 'error' ? 'Backup paused' : 'Backed up to your account') : 'Private on this device'}</div></div>
         </div>
         <div className="row" style={{ gap: 8 }}>

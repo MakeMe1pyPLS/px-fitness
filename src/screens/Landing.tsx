@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PxMark } from '../components/PxMark';
 import { BRAND } from '../brand';
 import { Icon, store, useCloud } from '../components/core';
 import { AuthSheet } from '../components/Account';
@@ -32,12 +33,12 @@ export function Landing({ onStart, hasProfile, onOpen, onBook, onCoach }: { onSt
     <div className="landing">
       {intro && (
         <div className="intro" aria-hidden>
-          <div className="intro-word">{BRAND.monogram}<i>.</i></div>
+          <div className="intro-word"><PxMark size={120} /></div>
         </div>
       )}
       <div className="landing-inner">
         <header className="landing-nav">
-          <span className="wordmark" aria-label={BRAND.name}><i aria-hidden />{BRAND.wordmark}</span>
+          <span className="wordmark" aria-label={BRAND.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><PxMark size={30} />{BRAND.wordmark}</span>
           {hasProfile ? <button className="btn btn-outline btn-sm" onClick={onOpen}>Open app</button> : canSignIn ? <button className="btn btn-outline btn-sm" onClick={() => setSignin(true)} data-testid="landing-signin">Sign in</button> : <button className="btn btn-outline btn-sm" onClick={onStart}>Get started</button>}
         </header>
 

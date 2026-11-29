@@ -2,7 +2,7 @@
 // JS and CSS are inlined so it can be hosted anywhere, opened offline, or
 // published as a single page.
 import { build } from 'esbuild';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 
 const dev = process.argv.includes('--dev');
 const outFile = process.env.PX_OUT || 'dist/index.html';
@@ -32,6 +32,11 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#090909" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="apple-mobile-web-app-title" content="PX-Fitness" />
 <meta name="description" content="PX-Fitness: personal coaching, training, meals and check-ins in one place." />
 <title>PX-Fitness — Train for your life.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,4 +53,7 @@ const html = `<!DOCTYPE html>
 
 mkdirSync(outFile.replace(/\/[^/]*$/, ''), { recursive: true });
 writeFileSync(outFile, html);
+// App icons + manifest (brand/px-icon.svg is the source; see brand/README).
+const outDir = outFile.replace(/\/[^/]*$/, '');
+for (const f of readdirSync('public')) copyFileSync(`public/${f}`, `${outDir}/${f}`);
 console.log(`${outFile}  ${(html.length / 1024).toFixed(0)} KB`);
