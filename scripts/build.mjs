@@ -32,8 +32,8 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#090909" />
-<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="apple-mobile-web-app-title" content="PX-Fitness" />
@@ -53,7 +53,7 @@ const html = `<!DOCTYPE html>
 
 mkdirSync(outFile.replace(/\/[^/]*$/, ''), { recursive: true });
 writeFileSync(outFile, html);
-// App icons + manifest (brand/px-icon.svg is the source; see brand/README).
+// App icons + manifest (made from the client's logo; see brand/README.md).
 const outDir = outFile.replace(/\/[^/]*$/, '');
 for (const f of readdirSync('public')) copyFileSync(`public/${f}`, `${outDir}/${f}`);
 console.log(`${outFile}  ${(html.length / 1024).toFixed(0)} KB`);
