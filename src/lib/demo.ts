@@ -159,7 +159,7 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
   if (p === '/rest/v1/rpc/px_events') return json(200, db.events.filter((e) => !e.cancelled && db.staff.some((x) => x.user_id === e.coach_id && x.role !== 'trainer')).map(eventView));
   if (p === '/rest/v1/announcements') {
     const now = new Date().toISOString();
-    if (m === 'GET') return json(200, db.announcements.filter((a) => (a.active && a.starts_at <= now && (!a.ends_at || a.ends_at > now)) || (isOwner && auth)).sort((a, b) => b.created_at.localeCompare(a.created_at)));
+    if (m === 'GET') return json(200, db.announcements.filter((a) => (a.active && a.starts_at <= now && (!a.ends_at || a.ends_at > now)) || isOwner).sort((a, b) => b.created_at.localeCompare(a.created_at)));
     if (!isOwner) return json(403, { message: 'Only the owner can post announcements', code: '42501' });
     if (m === 'POST') { db.announcements.push({ id: uuid(), style: 'marquee', active: true, link_url: null, ends_at: null, ...body, starts_at: now, created_at: now }); save(); return json(201); }
     if (m === 'PATCH') { const id = ids(q, 'id')![0]; const a = db.announcements.find((x) => x.id === id); if (a) Object.assign(a, body); save(); return json(204); }
