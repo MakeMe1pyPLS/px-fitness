@@ -758,3 +758,28 @@ label.btn { cursor: pointer; }
 .scan-grams { width: 84px; min-height: 40px; }
 .conf-low { color: var(--ink-3); }
 .px-mark { display: block; flex: none; border-radius: 22.6%; filter: drop-shadow(0 4px 12px rgba(255, 90, 31, 0.25)); }
+/* Announcements: marquee banner + Home card */
+.marquee { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; background: #120b07; background: linear-gradient(90deg, #1a0d06, #2a1309 50%, #1a0d06); border-bottom: 1px solid var(--ember); color: var(--ink); overflow: hidden; }
+.marquee-tag { flex: none; font-weight: 900; font-size: 0.72rem; letter-spacing: 0.08em; color: var(--on-ember); background: var(--ember); border-radius: 6px; padding: 3px 6px; }
+.marquee-track { flex: 1; min-width: 0; overflow: hidden; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.marquee-track:disabled { cursor: default; }
+.marquee-run { display: inline-flex; white-space: nowrap; animation: marquee-scroll 22s linear infinite; }
+.marquee-copy { display: inline-flex; }
+.marquee-item { font-weight: 700; font-size: var(--t-sm); padding-right: 28px; }
+.marquee-item i { font-style: normal; color: var(--ember); padding-left: 28px; }
+.marquee-static { display: none; font-weight: 700; font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.marquee-x { flex: none; width: 32px; height: 32px; border: 0; background: none; color: var(--ink-2); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+@keyframes marquee-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .marquee-run { display: none; } .marquee-static { display: block; } }
+.marquee-track:hover .marquee-run, .marquee-track:focus-visible .marquee-run { animation-play-state: paused; }
+.announce-card { border-color: var(--ember); gap: 8px; }
+.role-badge { display: inline-block; font-size: var(--t-xs); font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line-strong); color: var(--ink-2); vertical-align: middle; }
+.role-owner { background: var(--ember); border-color: var(--ember); color: var(--on-ember); }
+.role-coach { border-color: var(--ember); color: var(--ink); }
+.owner-entry { display: flex; align-items: center; gap: 10px; width: 100%; border-color: var(--ember); cursor: pointer; color: inherit; font: inherit; }
+.owner-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.owner-totals div { display: grid; gap: 2px; padding: 10px 6px; border-radius: var(--r-md); background: var(--raised); border: 1px solid var(--line); text-align: center; }
+.owner-totals b { font-size: var(--t-lg); }
+.owner-totals span { font-size: var(--t-xs); color: var(--ink-2); }
+.app-row { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.px-program { border-color: var(--ember); color: var(--ink); }

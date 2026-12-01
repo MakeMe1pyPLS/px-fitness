@@ -199,6 +199,72 @@ expect "roles: removed coach's profile flips off" "f" "$(q -c "select is_coach f
 expect_err "roles: removed coach can't post sessions" "$(as $D "insert into coach_events (coach_id, title, starts_at, location) values ('$D','x', now() + interval '2 days', 'park')")"
 expect "roles: owner can't be removed this way" "f" "$(as $O "select remove_coach('$O')")"
 
+# ── trainers sign up, owner-only tools (0006) ──────────────────────────────
+T=ffffffff-0000-0000-0000-000000000006
+q -c "insert into auth.users values ('$T','t@x')" >/dev/null
+expect "trainer: needs a profile first" "no_profile" "$(as $T "select apply_as_trainer('bio','','')->>'reason'")"
+as $T "insert into social_profiles (user_id, display_name, friend_code) values ('$T','Tia','TTTT6666')" >/dev/null
+expect "settings: approval is on by default" "true|0" "$(as $T "select require_approval||'|'||fee_bps from get_platform_settings()")"
+expect "settings: members can't change them" "f" "$(as $T "select set_platform_settings(false, 2500)")"
+expect "settings: unchanged after the attempt" "true|0" "$(as $T "select require_approval||'|'||fee_bps from get_platform_settings()")"
+expect_err "settings: can't read the table directly" "$(as $T "select * from platform_settings")"
+expect_err "anon: can't read settings" "$(as anon "select * from get_platform_settings()")"
+expect "trainer: applies, waits for approval" "pending" "$(as $T "select apply_as_trainer('Strength coach','strength, boxing','NASM')->>'status'")"
+expect "trainer: pending isn't a coach yet" "f" "$(q -c "select is_coach from social_profiles where user_id='$T'")"
+expect_err "trainer: can't approve themselves (table)" "$(as $T "update trainer_applications set status='approved' where user_id='$T'")"
+expect "trainer: can't approve themselves (function)" "f" "$(as $T "select decide_trainer('$T', true)")"
+expect_err "trainer: can't add themselves to staff" "$(as $T "insert into staff (user_id, role) values ('$T','trainer')")"
+expect "trainer: sees own application" "pending" "$(as $T "select status from trainer_applications")"
+expect "applications: others can't see them" "0" "$(as $C "select count(*) from trainer_applications")"
+expect "applications: members get none from the list" "0" "$(as $C "select count(*) from list_trainer_applications()")"
+expect "applications: owner sees the queue" "Tia|NASM" "$(as $O "select display_name||'|'||certifications from list_trainer_applications()")"
+expect "owner: approves the trainer" "t" "$(as $O "select decide_trainer('$T', true)")"
+expect "trainer: now a coach (can take clients)" "t" "$(q -c "select is_coach from social_profiles where user_id='$T'")"
+expect "trainer: role is trainer, not PX coach" "trainer" "$(q -c "select role from staff where user_id='$T'")"
+expect "trainer: listed after the owner" "owner" "$(as $C "select role from public_coaches() limit 1")"
+expect "trainer: applying again is refused" "already_staff" "$(as $T "select apply_as_trainer('x','','')->>'reason'")"
+expect "settings: owner turns approval off and sets a 10% cut" "t" "$(as $O "select set_platform_settings(false, 1000)")"
+expect_err "settings: cut is capped at 30%" "$(as $O "select set_platform_settings(false, 5000)")"
+expect "trainer: instant when approval is off" "approved" "$(as $C "select apply_as_trainer('','','')->>'status'")"
+expect "trainer: instant trainer is a coach" "t" "$(q -c "select is_coach from social_profiles where user_id='$C'")"
+expect "owner: removes a trainer" "t" "$(as $O "select remove_coach('$C')")"
+expect "owner: removed trainer is no longer a coach" "f" "$(q -c "select is_coach from social_profiles where user_id='$C'")"
+expect "owner: can't remove themselves" "f" "$(as $O "select remove_coach('$O')")"
+expect "owner: is_owner true only for owner" "t|f|f" "$(as $O "select is_owner()")|$(as $T "select is_owner()")|$(as anon "select is_owner()")"
+
+# Official PX programs
+expect_err "programs: trainers can't sell PX programs" "$(as $T "insert into coach_offers (coach_id, name, price_cents, px_program) values ('$T','PX Fight Camp', 9900, true)")"
+OF=$(as $T "insert into coach_offers (coach_id, name, price_cents) values ('$T','1:1 session', 5000) returning id")
+expect "programs: trainers sell their own sessions" "1" "$(as $T "select count(*) from coach_offers where id='$OF'")"
+expect "programs: can't flip own offer into a PX program" "0" "$(as $T "with u as (update coach_offers set px_program=true where id='$OF' returning 1) select count(*) from u" 2>/dev/null | grep -E '^[0-9]+$' || echo 0)"
+expect "programs: owner sells PX programs" "1" "$(as $O "with i as (insert into coach_offers (coach_id, name, price_cents, px_program) values ('$O','PX Fight Camp', 9900, true) returning 1) select count(*) from i")"
+
+# Owner overview / earnings
+q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, fee_cents, stripe_session_id) values ('$T','$B','1:1', 5000, 500, 'cs_t1')" >/dev/null
+expect "overview: members see nothing" "0" "$(as $T "select count(*) from owner_overview()")"
+expect "overview: owner sees trainer earnings and PX cut" "5000|500" "$(as $O "select gross_cents||'|'||fee_cents from owner_overview() where user_id='$T'")"
+expect_err "payments: trainers can't record payments" "$(as $T "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, stripe_session_id) values ('$T','$B','x',1,'cs_fake')")"
+
+# PX events for everyone
+EV2=$(as $O "insert into coach_events (coach_id, title, starts_at, location) values ('$O','PX Saturday Open', now() + interval '4 days', 'Gym') returning id")
+as $T "insert into coach_events (coach_id, title, starts_at, location) values ('$T','Tia bootcamp', now() + interval '4 days', 'Park')" >/dev/null
+expect "px events: any member sees the owner's event" "PX Saturday Open" "$(as $A "select string_agg(e->>'title', ',') from px_events() e")"
+expect_err "px events: signed-out can't list" "$(as anon "select * from px_events()")"
+
+# Announcements
+expect_err "announce: members can't post" "$(as $T "insert into announcements (message) values ('Free money')")"
+AN=$(as $O "insert into announcements (message, link_url) values ('PX Saturday this week!', '#friends') returning id")
+expect "announce: owner posts" "36" "$(echo -n "$AN" | wc -c | tr -d ' ')"
+expect "announce: signed-out visitors see it" "PX Saturday this week!" "$(as anon "select message from announcements")"
+expect "announce: members see it" "1" "$(as $A "select count(*) from announcements")"
+expect "announce: members can't edit it" "0" "$(as $T "with u as (update announcements set message='hacked' returning 1) select count(*) from u")"
+expect "announce: members can't delete it" "0" "$(as $T "with d as (delete from announcements returning 1) select count(*) from d")"
+expect_err "announce: no javascript: links" "$(as $O "insert into announcements (message, link_url) values ('x', 'javascript:alert(1)')")"
+as $O "insert into announcements (message, active) values ('Draft', false)" >/dev/null
+as $O "insert into announcements (message, starts_at, ends_at) values ('Old', now() - interval '3 days', now() - interval '1 day')" >/dev/null
+expect "announce: drafts and expired are hidden from members" "1" "$(as $A "select count(*) from announcements")"
+expect "announce: owner sees all of them" "3" "$(as $O "select count(*) from announcements")"
+
 dropdb $DB
 echo; echo "$pass passed, $fail failed"
 [ $fail -eq 0 ]

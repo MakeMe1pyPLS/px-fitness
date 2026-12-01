@@ -1,4 +1,4 @@
-// Coach payouts: connect the coach's own Stripe account (full Stripe Dashboard, the coach
+// Coach & trainer payouts: connect their own Stripe account (full Stripe Dashboard, the coach
 // pays Stripe's fees, Stripe handles disputes/losses) and check whether it can take payments.
 //   POST { action: 'onboard', returnTo }  → { url }  (Stripe-hosted onboarding)
 //   POST { action: 'status' }             → { connected, chargesEnabled }
@@ -14,7 +14,7 @@ export default async function handler(req: Request): Promise<Response> {
   const body = await req.json().catch(() => ({}));
 
   const prof = await (await adminRest(`/social_profiles?select=is_coach&user_id=eq.${user.id}`)).json();
-  if (!Array.isArray(prof) || !prof[0]?.is_coach) return fail('Only PX coaches can set up payouts.', 403, 'not_coach');
+  if (!Array.isArray(prof) || !prof[0]?.is_coach) return fail('Only approved trainers and PX coaches can set up payouts.', 403, 'not_coach');
 
   const rows = await (await adminRest(`/coach_payouts?select=stripe_account_id,charges_enabled&coach_id=eq.${user.id}`)).json();
   let acct: string | undefined = Array.isArray(rows) ? rows[0]?.stripe_account_id : undefined;

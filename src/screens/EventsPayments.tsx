@@ -1,7 +1,7 @@
 // PX Saturdays (coach events with RSVPs) and in-app coaching payments (Stripe Connect).
 import React, { useEffect, useState } from 'react';
-import { ConfirmDialog, Sheet, social, useCloud, useData, useSocial, useToast } from '../components/core';
-import { eventsOn, money, type CoachEvent, type CoachOffer } from '../lib/social';
+import { ConfirmDialog, Sheet, Switch, social, useCloud, useData, useSocial, useToast } from '../components/core';
+import { eventsOn, money, pct, type CoachEvent, type CoachOffer } from '../lib/social';
 import { addDays, toDateKey } from '../lib/dates';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -17,7 +17,8 @@ export function EventsSection() {
   const [post, setPost] = useState(false);
   const [open, setOpen] = useState<CoachEvent | null>(null);
   const me = s.me!;
-  const upcoming = s.events.filter((e) => !e.cancelled || e.coach_id === me.user_id);
+  const ids = new Set(s.events.map((e) => e.id));
+  const upcoming = [...s.events, ...s.pxEvents.filter((e) => !ids.has(e.id))].filter((e) => !e.cancelled || e.coach_id === me.user_id).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   if (!me.is_coach && upcoming.length === 0) return null;
   return (
     <section className="card stack" data-testid="events">
@@ -166,19 +167,21 @@ export function CoachPayments() {
   const monthTotal = received.filter((p) => p.status === 'paid' && toDateKey(new Date(p.created_at)) >= monthStart).reduce((n, p) => n + p.amount_cents, 0);
   const connect = async () => { setBusy(true); try { location.assign(await social.connectPayouts(location.origin + location.pathname)); } catch (e) { toast(errMsg(e)); setBusy(false); } };
   const ready = !!s.payouts?.chargesEnabled;
+  // PX's cut applies to independent trainers only (the server enforces the same rule).
+  const cut = s.role === 'trainer' ? s.settings?.fee_bps ?? 0 : 0;
   return (
     <section className="card stack" data-testid="coach-payments">
       <h2 className="eyebrow">Get paid in the app</h2>
       {!ready ? (
         <>
-          <p className="small muted">{s.payouts?.connected ? 'Your Stripe account isn’t finished yet. Stripe needs a few more details before clients can pay you.' : 'Connect your own Stripe account. Clients pay you directly; Stripe’s card fee comes out of each payment and PX-Fitness takes nothing.'}</p>
+          <p className="small muted">{s.payouts?.connected ? 'Your Stripe account isn’t finished yet. Stripe needs a few more details before clients can pay you.' : `Connect your own Stripe account. Clients pay you directly; Stripe’s card fee comes out of each payment${cut ? ` and PX-Fitness keeps ${pct(cut)}` : ' and PX-Fitness takes nothing'}.`}</p>
           <div className="row"><button className="btn btn-primary grow" disabled={busy} onClick={connect} data-testid="connect-stripe">{s.payouts?.connected ? 'Finish Stripe setup' : 'Connect Stripe'}</button>{s.payouts?.connected && <button className="btn btn-ghost" onClick={() => social.payoutStatus().then((r) => toast(r.chargesEnabled ? 'Payments are ready' : 'Still waiting on Stripe')).catch((e) => toast(errMsg(e)))}>Check again</button>}</div>
         </>
-      ) : <p className="small"><b className="going">Ready to take payments.</b> Money goes straight to your Stripe account.</p>}
+      ) : <p className="small"><b className="going">Ready to take payments.</b> Money goes straight to your Stripe account{cut ? `, minus PX’s ${pct(cut)}` : ''}.</p>}
 
       <b className="small">What clients can pay for</b>
       {myOffers.length === 0 && <p className="small muted">Add your session prices. Clients connected to you will see them.</p>}
-      {myOffers.map((o) => <div key={o.id} className="row-between small" data-testid="my-offer"><span><b>{o.name}</b> <span className="muted">· {money(o.price_cents)}{o.sessions > 1 ? ` for ${o.sessions} sessions` : ''}</span></span><button className="btn btn-ghost btn-sm" onClick={() => social.removeOffer(o.id).catch((e) => toast(errMsg(e)))}>Remove</button></div>)}
+      {myOffers.map((o) => <div key={o.id} className="row-between small" data-testid="my-offer"><span><b>{o.name}</b>{o.px_program && <> <span className="role-badge role-owner">Official PX program</span></>} <span className="muted">· {money(o.price_cents)}{o.sessions > 1 ? ` for ${o.sessions} sessions` : ''}</span></span><button className="btn btn-ghost btn-sm" onClick={() => social.removeOffer(o.id).catch((e) => toast(errMsg(e)))}>Remove</button></div>)}
       <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn btn-outline btn-sm" onClick={() => setAdd(true)} data-testid="add-offer">Add a price</button>
         {myOffers.length === 0 && data.coach.tiers.length > 0 && <button className="btn btn-ghost btn-sm" onClick={async () => { try { for (const t of data.coach.tiers) await social.addOffer({ name: `${t.perWeek}× a week · per session`, priceCents: t.pricePerSession * 100, sessions: 1 }); toast('Added your coaching tiers'); } catch (e) { toast(errMsg(e)); } }} data-testid="use-tiers">Use my coaching tiers</button>}
@@ -190,23 +193,24 @@ export function CoachPayments() {
           {received.slice(0, 8).map((p) => <p key={p.id} className="small">{s.people[p.client_id] ?? 'Client'} · {p.offer_name} · <b>{money(p.amount_cents)}</b> <span className="muted">· {new Date(p.created_at).toLocaleDateString()}{p.status === 'refunded' ? ' · refunded' : ''}</span></p>)}
         </div>
       )}
-      {add && <AddOfferSheet onClose={() => setAdd(false)} />}
+      {add && <AddOfferSheet owner={s.role === 'owner'} onClose={() => setAdd(false)} />}
     </section>
   );
 }
 
-function AddOfferSheet({ onClose }: { onClose: () => void }) {
+function AddOfferSheet({ onClose, owner }: { onClose: () => void; owner: boolean }) {
   const toast = useToast();
-  const [f, setF] = useState({ name: 'Single session', price: '80', sessions: 1 });
+  const [f, setF] = useState({ name: 'Single session', price: '80', sessions: 1, px: false });
   const [err, setErr] = useState<string | null>(null);
   return (
     <Sheet title="Add a price" onClose={onClose}>
-      <form className="stack" onSubmit={async (e) => { e.preventDefault(); setErr(null); try { await social.addOffer({ name: f.name, priceCents: Math.round(Number(f.price) * 100), sessions: f.sessions }); toast('Price added'); onClose(); } catch (e2) { setErr(errMsg(e2)); } }}>
+      <form className="stack" onSubmit={async (e) => { e.preventDefault(); setErr(null); try { await social.addOffer({ name: f.name, priceCents: Math.round(Number(f.price) * 100), sessions: f.sessions, pxProgram: owner && f.px }); toast('Price added'); onClose(); } catch (e2) { setErr(errMsg(e2)); } }}>
         <div className="field"><label className="label" htmlFor="of-n">Name</label><input id="of-n" className="input" maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="of-name" /></div>
         <div className="row">
           <div className="field grow"><label className="label" htmlFor="of-p">Price ($)</label><input id="of-p" className="input" type="number" inputMode="decimal" min={5} max={1000} step="1" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} data-testid="of-price" /></div>
           <div className="field grow"><label className="label" htmlFor="of-s">Sessions</label><input id="of-s" className="input" type="number" inputMode="numeric" min={1} max={50} value={f.sessions} onChange={(e) => setF({ ...f, sessions: Number(e.target.value) })} /></div>
         </div>
+        {owner && <div className="setting-row"><div><b>Official PX program</b><p className="small muted">Marks it as an official PX Fitness program (Fight Camp, PX calisthenics…). Only you can sell these; trainers can’t.</p></div><Switch label="Official PX program" checked={f.px} onChange={(v) => setF({ ...f, px: v })} /></div>}
         {err && <p className="form-error" role="alert">{err}</p>}
         <button className="btn btn-primary btn-block" data-testid="of-save">Save</button>
       </form>
@@ -225,7 +229,7 @@ export function PayCoach({ coachId }: { coachId: string }) {
   return (
     <div className="stack" style={{ gap: 6 }} data-testid="pay-coach">
       <b className="small">Book and pay</b>
-      {offers.map((o) => <div key={o.id} className="row-between small"><span><b>{o.name}</b>{o.sessions > 1 ? <span className="muted"> · {o.sessions} sessions</span> : null}</span><button className="btn btn-primary btn-sm" onClick={() => setPick(o)} data-testid="pay-offer">Pay {money(o.price_cents)}</button></div>)}
+      {offers.map((o) => <div key={o.id} className="row-between small"><span><b>{o.name}</b>{o.px_program && <> <span className="role-badge role-owner">Official PX program</span></>}{o.sessions > 1 ? <span className="muted"> · {o.sessions} sessions</span> : null}</span><button className="btn btn-primary btn-sm" onClick={() => setPick(o)} data-testid="pay-offer">Pay {money(o.price_cents)}</button></div>)}
       {mine.length > 0 && <p className="small muted">Paid: {mine.slice(0, 3).map((p) => `${p.offer_name} ${money(p.amount_cents)} on ${new Date(p.created_at).toLocaleDateString()}`).join(' · ')}</p>}
       {pick && <PaySheet offer={pick} coachName={s.people[coachId] ?? 'your coach'} onClose={() => setPick(null)} onError={(m) => toast(m)} />}
     </div>

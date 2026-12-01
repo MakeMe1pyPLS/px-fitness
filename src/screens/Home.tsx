@@ -1,4 +1,6 @@
 import { TrainTodayCard } from './FriendsExtras';
+import { AnnouncementCards } from '../components/Marquee';
+import { OwnerButton } from './Owner';
 import { PxMark } from '../components/PxMark';
 import { EventTodayCard } from './EventsPayments';
 import { ComingUpCard } from '../components/ComingUp';
@@ -133,6 +135,8 @@ export function Home({ go }: { go: (r: Route) => void }) {
         </div>
       </Reveal>
       {focus && <p className="focus-note focus-keep" data-testid="focus-note">Focus view: just the next thing. Tap Focus again to see everything.</p>}
+      <AnnouncementCards />
+      <OwnerButton />
 
       {promo && !coached && (
         <Reveal i={i++} className="promo" role="note">

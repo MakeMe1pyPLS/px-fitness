@@ -34,7 +34,7 @@ const uuid = () => `00000000-0000-4000-9000-${String(Date.now() % 1e8).padStart(
 const pair = (a: string, b: string) => (a < b ? [a, b] : [b, a]);
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-interface DB { role: 'owner' | 'coach' | null; staff: Row[]; profiles: Row[]; friendships: Row[]; photos: Row[]; cheers: Row[]; coach: Row[]; notes: Row[]; invites: Row[]; challenges: Row[]; members: Row[]; payouts: Row[]; offers: Row[]; payments: Row[]; events: Row[]; rsvps: Row[]; subs: Row[]; userData: Row | null }
+interface DB { settings?: { require_approval: boolean; fee_bps: number }; apps?: Row[]; announcements?: Row[]; role: 'owner' | 'coach' | 'trainer' | null; staff: Row[]; profiles: Row[]; friendships: Row[]; photos: Row[]; cheers: Row[]; coach: Row[]; notes: Row[]; invites: Row[]; challenges: Row[]; members: Row[]; payouts: Row[]; offers: Row[]; payments: Row[]; events: Row[]; rsvps: Row[]; subs: Row[]; userData: Row | null }
 
 const workout = (id: string, name: string, d: number, min: number, ex: string[], sets: number, short = false) => ({ id, name, date: day(d), minutes: min, short, exercises: ex, sets });
 
@@ -129,6 +129,41 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
     if (m === 'POST') { const row = { share_routine: false, share_workouts: false, share_combat: false, is_coach: false, shared: {}, ...body, updated_at: new Date().toISOString() }; db.profiles = db.profiles.filter((x) => x.user_id !== ME).concat(row); save(); return json(201, [row]); }
     if (m === 'PATCH') { const me = prof(ME); if (me) Object.assign(me, body, { is_coach: !!db.role }); save(); return json(200, me ? [me] : []); }
   }
+  // ── trainers, owner tools, announcements (0006) ──
+  db.settings ??= { require_approval: true, fee_bps: 0 };
+  db.apps ??= db.role === 'owner' ? [{ user_id: P.maya, status: 'pending', bio: 'Sample applicant: 4 years coaching group HIIT.', specialties: 'HIIT, mobility', certifications: 'ACE-CPT (sample)', created_at: at(-1, 10) }] : [];
+  db.announcements ??= [{ id: uuid(), message: 'Sample announcement: PX Saturday at the park, 9 AM. All levels welcome!', link_url: '#friends', style: 'marquee', active: true, starts_at: at(-1, 8), ends_at: null, created_at: at(-1, 8) }];
+  const isOwner = db.role === 'owner';
+  if (p === '/rest/v1/rpc/get_platform_settings') return json(200, [db.settings]);
+  if (p === '/rest/v1/rpc/set_platform_settings') { if (!isOwner) return json(200, false); db.settings = { require_approval: !!body.approval, fee_bps: Math.max(0, Math.min(3000, Number(body.bps) || 0)) }; save(); return json(200, true); }
+  if (p === '/rest/v1/trainer_applications') return json(200, db.apps.filter((a) => a.user_id === ME).map((a) => ({ status: a.status })));
+  if (p === '/rest/v1/rpc/apply_as_trainer') {
+    if (db.role) return json(200, { ok: false, reason: 'already_staff' });
+    const auto = !db.settings.require_approval;
+    db.apps = db.apps.filter((a) => a.user_id !== ME).concat({ user_id: ME, status: auto ? 'approved' : 'pending', ...body, created_at: new Date().toISOString() });
+    if (auto) { db.role = 'trainer'; db.staff.push({ user_id: ME, role: 'trainer', created_at: new Date().toISOString() }); const me = prof(ME); if (me) me.is_coach = true; }
+    save(); return json(200, { ok: true, status: auto ? 'approved' : 'pending' });
+  }
+  if (p === '/rest/v1/rpc/list_trainer_applications') return json(200, isOwner ? db.apps.filter((a) => a.status === 'pending').map((a) => ({ ...a, display_name: prof(a.user_id)?.display_name ?? null })) : []);
+  if (p === '/rest/v1/rpc/decide_trainer') {
+    const a = isOwner ? db.apps.find((x) => x.user_id === body.u && x.status === 'pending') : null;
+    if (!a) return json(200, false);
+    a.status = body.approve ? 'approved' : 'rejected';
+    if (body.approve) { db.staff.push({ user_id: a.user_id, role: 'trainer', created_at: new Date().toISOString() }); const pr = prof(a.user_id); if (pr) pr.is_coach = true; }
+    save(); return json(200, true);
+  }
+  if (p === '/rest/v1/rpc/owner_overview') return json(200, isOwner ? db.staff.map((x) => {
+    const pays = db.payments.filter((y) => y.coach_id === x.user_id && y.status !== 'refunded');
+    return { user_id: x.user_id, display_name: prof(x.user_id)?.display_name ?? null, role: x.role, clients: db.coach.filter((l) => l.coach_id === x.user_id && l.status === 'accepted').length, payments: pays.length, gross_cents: pays.reduce((n, y) => n + y.amount_cents, 0), fee_cents: pays.reduce((n, y) => n + (y.fee_cents ?? 0), 0), gross_30d_cents: pays.reduce((n, y) => n + y.amount_cents, 0), payouts_ready: x.user_id !== ME || db.payouts.some((y) => y.coach_id === ME && y.charges_enabled) };
+  }) : []);
+  if (p === '/rest/v1/rpc/px_events') return json(200, db.events.filter((e) => !e.cancelled && db.staff.some((x) => x.user_id === e.coach_id && x.role !== 'trainer')).map(eventView));
+  if (p === '/rest/v1/announcements') {
+    const now = new Date().toISOString();
+    if (m === 'GET') return json(200, db.announcements.filter((a) => (a.active && a.starts_at <= now && (!a.ends_at || a.ends_at > now)) || (isOwner && auth)).sort((a, b) => b.created_at.localeCompare(a.created_at)));
+    if (!isOwner) return json(403, { message: 'Only the owner can post announcements', code: '42501' });
+    if (m === 'POST') { db.announcements.push({ id: uuid(), style: 'marquee', active: true, link_url: null, ends_at: null, ...body, starts_at: now, created_at: now }); save(); return json(201); }
+    if (m === 'PATCH') { const id = ids(q, 'id')![0]; const a = db.announcements.find((x) => x.id === id); if (a) Object.assign(a, body); save(); return json(204); }
+  }
   if (p === '/rest/v1/rpc/my_role') return json(200, db.role);
   if (p === '/rest/v1/rpc/public_coaches') return json(200, db.staff.map((x) => ({ user_id: x.user_id, display_name: prof(x.user_id)?.display_name, friend_code: prof(x.user_id)?.friend_code, role: x.role })));
   if (p === '/rest/v1/rpc/list_staff') return json(200, db.role === 'owner' ? db.staff.map((x) => ({ ...x, display_name: prof(x.user_id)?.display_name ?? null })) : []);
@@ -140,7 +175,7 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
     db.staff.push({ user_id: them.user_id, role: 'coach', created_at: new Date().toISOString() }); them.is_coach = true; save();
     return json(200, { ok: true, name: them.display_name });
   }
-  if (p === '/rest/v1/rpc/remove_coach') { if (db.role !== 'owner') return json(200, false); const had = db.staff.some((x) => x.user_id === body.coach && x.role === 'coach'); db.staff = db.staff.filter((x) => !(x.user_id === body.coach && x.role === 'coach')); const pr = prof(body.coach); if (pr && had) pr.is_coach = false; save(); return json(200, had); }
+  if (p === '/rest/v1/rpc/remove_coach') { if (db.role !== 'owner') return json(200, false); const had = db.staff.some((x) => x.user_id === body.coach && x.role !== 'owner'); db.staff = db.staff.filter((x) => !(x.user_id === body.coach && x.role !== 'owner')); const pr = prof(body.coach); if (pr && had) pr.is_coach = false; save(); return json(200, had); }
   if (p === '/rest/v1/rpc/my_connections') return json(200, db.friendships.filter((f) => [f.user_a, f.user_b].includes(ME)).map((f) => { const o = f.user_a === ME ? f.user_b : f.user_a; return { user_id: o, display_name: prof(o)?.display_name ?? null, status: f.status, incoming: f.requested_by !== ME, created_at: f.created_at }; }));
   if (p === '/rest/v1/rpc/request_friend') {
     const them = db.profiles.find((r) => r.friend_code === body.code);

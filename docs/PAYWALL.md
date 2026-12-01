@@ -125,3 +125,15 @@ Coach status isn't a switch members can flip. `supabase/migrations/0005_staff_ro
    `insert into public.staff (user_id, role) values ('<his user id from Authentication → Users>', 'owner');`
 2. From then on he adds coaches himself: Friends → Coach → Your coaching team → their friend code. He can remove them there too.
 3. Members connect from Friends → Coach → Connect my coach, which lists PX coaches.
+
+## Trainers & owner tools (0006)
+- **Roles:** `owner` (PX Fitness), `coach` (PX team, added by the owner), `trainer` (independent, signs up in the app).
+  All three can take clients, post sessions, set prices and get paid via Stripe Connect.
+- **Trainer sign-up:** Friends → Coach → *Become a trainer*. With **Approve trainers first** on (default) they wait
+  in the owner's queue; with it off they're trainers immediately.
+- **PX's cut:** owner sets 0–30% (default 0). Charged as a Stripe *application fee* on trainers' payments only, paid to
+  PX's own Stripe account. Owner and PX-team coaches never pay it. Recorded per payment in `coaching_payments.fee_cents`.
+- **Owner only (database-enforced):** Owner dashboard on Home (approve/decline/remove trainers, earnings, PX cut),
+  *Official PX program* offers, PX events shown to every member (`px_events`), and announcements:
+  a marquee banner on every screen or a Home card, visible signed in or not.
+- **Bootstrap the owner** once, after he signs up: `insert into public.staff (user_id, role) values ('<id>', 'owner');`

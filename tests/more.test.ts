@@ -6,6 +6,7 @@ import { buildCoachShare, buildSnapshot, buildFeed, eventsOn, money, type CoachE
 import { nextStep } from '../src/lib/checkinBot';
 import { emptyData, migrate, Store } from '../src/lib/store';
 import { coachPaymentRow } from '../api/stripe-webhook';
+import { feeFor } from '../api/coach-checkout';
 
 const T = '2026-11-11'; // a Wednesday
 const ev = (o: Partial<UpcomingEvent>): UpcomingEvent => ({ id: 'e', kind: 'competition', label: '', date: T, createdAt: '', ...o });
@@ -120,4 +121,15 @@ test('coach payments are recorded only for the coach who owns the Stripe account
   assert.equal(coachPaymentRow(s, 'acct_2', 'coach-2'), null, 'metadata naming another coach is ignored');
   assert.equal(coachPaymentRow(s, 'acct_1', null), null, 'unknown account');
   assert.equal(coachPaymentRow({ ...s, metadata: { ...s.metadata, px_kind: 'other' } }, 'acct_1', 'coach-1'), null);
+  assert.equal(row.fee_cents, 0, 'no PX cut unless one was charged');
+  assert.equal(coachPaymentRow({ ...s, metadata: { ...s.metadata, px_fee_cents: '800' } }, 'acct_1', 'coach-1')!.fee_cents, 800);
+  assert.equal(coachPaymentRow({ ...s, metadata: { ...s.metadata, px_fee_cents: '99999' } }, 'acct_1', 'coach-1')!.fee_cents, 8000, 'never more than the payment');
+});
+
+test('PX cut: basis points, capped at 30%, trainer always keeps something', () => {
+  assert.equal(feeFor(5000, 1000), 500);
+  assert.equal(feeFor(5000, 0), 0);
+  assert.equal(feeFor(5000, 9999), 1500, 'capped at 30%');
+  assert.equal(feeFor(1999, 1000), 200, 'rounded to the cent');
+  assert.equal(feeFor(60, 3000), 10, 'trainer keeps at least 50 cents');
 });

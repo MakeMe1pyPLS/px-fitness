@@ -31,8 +31,8 @@ export interface TrainInvite { id: string; from_user: string; to_user: string; d
 export interface Challenge { id: string; owner: string; name: string; goal: number; starts: string; ends: string; created_at: string }
 export interface ChallengeMember { challenge_id: string; user_id: string; status: 'invited' | 'joined'; progress: number }
 export interface CoachEvent { id: string; coach_id: string; coach_name: string | null; title: string; starts_at: string; minutes: number; location: string; details: string | null; capacity: number | null; cancelled: boolean; going: number; me_going: boolean }
-export interface CoachOffer { id: string; coach_id: string; name: string; price_cents: number; sessions: number; minutes: number | null; active: boolean }
-export interface CoachingPayment { id: string; coach_id: string; client_id: string; offer_name: string; amount_cents: number; currency: string; status: 'paid' | 'refunded'; note: string | null; created_at: string }
+export interface CoachOffer { id: string; coach_id: string; name: string; price_cents: number; sessions: number; minutes: number | null; active: boolean; px_program?: boolean }
+export interface CoachingPayment { id: string; coach_id: string; client_id: string; offer_name: string; amount_cents: number; fee_cents?: number; currency: string; status: 'paid' | 'refunded'; note: string | null; created_at: string }
 
 export const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
 
@@ -41,6 +41,7 @@ export function eventsOn(events: CoachEvent[], day: string): CoachEvent[] {
   return events.filter((e) => !e.cancelled && toDateKey(new Date(e.starts_at)) === day);
 }
 
+const TRAINER_ERRORS: Record<string, string> = { no_profile: 'Set your name in Friends first.', already_staff: 'You’re already on the PX team.', signed_out: 'Sign in first.' };
 const EVENT_ERRORS: Record<string, string> = { full: 'That session is full.', cancelled: 'That session was cancelled.', past: 'That session already happened.', not_found: 'That session doesn’t exist anymore.', signed_out: 'Sign in first.' };
 export interface Connection { user_id: string; display_name: string | null; status: 'pending' | 'accepted'; incoming: boolean; created_at: string }
 export interface SharedPhoto { id: string; user_id: string; local_id: string; path: string; taken_on: string; caption: string | null; created_at: string }
@@ -74,10 +75,32 @@ export interface SocialState {
   role: StaffRole; // set by PX, never by the member
   coaches: PublicCoach[]; // PX coaches members can connect to
   staff: StaffMember[]; // owner only: the coaching team
+  trainerApp: { status: 'pending' | 'approved' | 'rejected' } | null; // my own trainer application
+  settings: PlatformSettings | null;
+  pxEvents: CoachEvent[]; // owner + PX team sessions every member sees
+  owner: OwnerData | null; // owner only
 }
-export type StaffRole = 'owner' | 'coach' | null;
-export interface PublicCoach { user_id: string; display_name: string; friend_code: string; role: 'owner' | 'coach' }
-export interface StaffMember { user_id: string; display_name: string | null; role: 'owner' | 'coach'; created_at: string }
+export type StaffRole = 'owner' | 'coach' | 'trainer' | null;
+export interface PublicCoach { user_id: string; display_name: string; friend_code: string; role: 'owner' | 'coach' | 'trainer' }
+export interface StaffMember { user_id: string; display_name: string | null; role: 'owner' | 'coach' | 'trainer'; created_at: string }
+export interface PlatformSettings { require_approval: boolean; fee_bps: number }
+export interface TrainerApplication { user_id: string; display_name: string | null; status: string; bio: string | null; specialties: string | null; certifications: string | null; created_at: string }
+export interface OverviewRow { user_id: string; display_name: string | null; role: 'owner' | 'coach' | 'trainer'; clients: number; payments: number; gross_cents: number; fee_cents: number; gross_30d_cents: number; payouts_ready: boolean }
+export interface Announcement { id: string; message: string; link_url: string | null; style: 'marquee' | 'card'; active: boolean; starts_at: string; ends_at: string | null; created_at: string }
+export interface OwnerData { applications: TrainerApplication[]; overview: OverviewRow[]; announcements: Announcement[] }
+
+/** Badge text for a coach's role. Only the owner is "Official". */
+export const ROLE_BADGE: Record<'owner' | 'coach' | 'trainer', string> = { owner: 'Official PX Fitness', coach: 'PX Coach', trainer: 'Trainer' };
+export const pct = (bps: number) => `${Math.round(bps) / 100}%`;
+
+/** Live announcements anyone can see (works signed out). */
+export async function fetchAnnouncements(cloud: { req: (p: string, i?: RequestInit & { auth?: boolean }) => Promise<unknown> }): Promise<Announcement[]> {
+  const now = new Date().toISOString();
+  const rows = (await cloud.req(`/rest/v1/announcements?select=id,message,link_url,style,active,starts_at,ends_at,created_at&active=eq.true&starts_at=lte.${now}&or=(ends_at.is.null,ends_at.gt.${now})&order=created_at.desc&limit=5`, { auth: false })) as Announcement[];
+  return (rows ?? []).filter((a) => a.active && a.starts_at <= now && (!a.ends_at || a.ends_at > now));
+}
+/** Only http(s) links or in-app #routes are ever opened. */
+export const safeLink = (u: string | null) => (u && /^(https:\/\/|#)/.test(u) ? u : null);
 
 // ── pure helpers (unit-tested) ──────────────────────────────────────────────
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1
@@ -200,7 +223,7 @@ const REQUEST_ERRORS: Record<string, string> = {
 
 // ── live state ──────────────────────────────────────────────────────────────
 type Listener = () => void;
-const empty = (): SocialState => ({ loaded: false, loading: false, error: null, me: null, connections: [], friends: {}, photos: [], cheers: [], coachLinks: [], notes: [], invites: [], challenges: [], members: [], people: {}, events: [], offers: [], payments: [], payouts: null, role: null, coaches: [], staff: [] });
+const empty = (): SocialState => ({ loaded: false, loading: false, error: null, me: null, connections: [], friends: {}, photos: [], cheers: [], coachLinks: [], notes: [], invites: [], challenges: [], members: [], people: {}, events: [], offers: [], payments: [], payouts: null, role: null, coaches: [], staff: [], trainerApp: null, settings: null, pxEvents: [], owner: null });
 
 export class Social {
   private state: SocialState = empty();
@@ -268,7 +291,13 @@ export class Social {
         (this.cloud.req('/rest/v1/rpc/public_coaches', { method: 'POST', body: '{}' }) as Promise<PublicCoach[]>).catch(() => [] as PublicCoach[]),
       ]);
       const staff = role === 'owner' ? ((await this.cloud.req('/rest/v1/rpc/list_staff', { method: 'POST', body: '{}' }).catch(() => [])) as StaffMember[]) : [];
-      this.set({ loaded: true, loading: false, me: mine?.[0] ?? null, connections: connections ?? [], friends, photos: photos ?? [], cheers: cheers ?? [], coachLinks: coachLinks ?? [], notes: notes ?? [], invites: invites ?? [], challenges: challenges ?? [], members: members ?? [], people: names, events: events ?? [], offers: offers ?? [], payments: payments ?? [], payouts: payouts?.[0] ? { connected: true, chargesEnabled: payouts[0].charges_enabled } : { connected: false, chargesEnabled: false }, role: role ?? null, coaches: coaches ?? [], staff: staff ?? [] });
+      const [apps, settings, pxEvents] = await Promise.all([
+        (this.cloud.req(`/rest/v1/trainer_applications?select=status&user_id=eq.${me}`) as Promise<{ status: 'pending' | 'approved' | 'rejected' }[]>).catch(() => []),
+        (this.cloud.req('/rest/v1/rpc/get_platform_settings', { method: 'POST', body: '{}' }) as Promise<PlatformSettings[]>).catch(() => []),
+        (this.cloud.req('/rest/v1/rpc/px_events', { method: 'POST', body: '{}' }) as Promise<CoachEvent[]>).catch(() => []),
+      ]);
+      const owner = role === 'owner' ? await this.loadOwner() : null;
+      this.set({ loaded: true, loading: false, me: mine?.[0] ?? null, connections: connections ?? [], friends, photos: photos ?? [], cheers: cheers ?? [], coachLinks: coachLinks ?? [], notes: notes ?? [], invites: invites ?? [], challenges: challenges ?? [], members: members ?? [], people: names, events: events ?? [], offers: offers ?? [], payments: payments ?? [], payouts: payouts?.[0] ? { connected: true, chargesEnabled: payouts[0].charges_enabled } : { connected: false, chargesEnabled: false }, role: role ?? null, coaches: coaches ?? [], staff: staff ?? [], trainerApp: apps?.[0] ?? null, settings: settings?.[0] ?? null, pxEvents: pxEvents ?? [], owner });
       void this.syncProgress();
       void this.pushCoachShares();
     } catch (e) {
@@ -370,6 +399,45 @@ export class Social {
     if (r.ok) await this.load();
     return r;
   }
+  // ── trainers (anyone can apply; the database decides) ────────────────────
+  async applyAsTrainer(a: { bio: string; specialties: string; certifications: string }): Promise<'pending' | 'approved'> {
+    const r = (await this.cloud.req('/rest/v1/rpc/apply_as_trainer', { method: 'POST', body: JSON.stringify({ bio: a.bio.trim().slice(0, 500), specialties: a.specialties.trim().slice(0, 120), certifications: a.certifications.trim().slice(0, 200) }) })) as { ok: boolean; reason?: string; status?: 'pending' | 'approved' };
+    if (!r?.ok) throw new CloudError(TRAINER_ERRORS[r?.reason ?? ''] ?? 'Couldn’t send that. Try again.');
+    await this.load();
+    return r.status ?? 'pending';
+  }
+
+  // ── owner tools (the database refuses these for everyone else) ──────────
+  private async loadOwner(): Promise<OwnerData> {
+    const [applications, overview, announcements] = await Promise.all([
+      (this.cloud.req('/rest/v1/rpc/list_trainer_applications', { method: 'POST', body: '{}' }) as Promise<TrainerApplication[]>).catch(() => []),
+      (this.cloud.req('/rest/v1/rpc/owner_overview', { method: 'POST', body: '{}' }) as Promise<OverviewRow[]>).catch(() => []),
+      (this.cloud.req('/rest/v1/announcements?select=*&order=created_at.desc&limit=30') as Promise<Announcement[]>).catch(() => []),
+    ]);
+    return { applications: applications ?? [], overview: (overview ?? []).map((o) => ({ ...o, clients: Number(o.clients), payments: Number(o.payments), gross_cents: Number(o.gross_cents), fee_cents: Number(o.fee_cents), gross_30d_cents: Number(o.gross_30d_cents) })), announcements: announcements ?? [] };
+  }
+  async refreshOwner() { if (this.get().role === 'owner') this.set({ owner: await this.loadOwner() }); }
+  async setPlatformSettings(requireApproval: boolean, feeBps: number) {
+    const ok = await this.cloud.req('/rest/v1/rpc/set_platform_settings', { method: 'POST', body: JSON.stringify({ approval: requireApproval, bps: Math.max(0, Math.min(3000, Math.round(feeBps))) }) });
+    if (!ok) throw new CloudError('Only the PX owner can change this.');
+    this.set({ settings: { require_approval: requireApproval, fee_bps: Math.round(feeBps) } });
+  }
+  async decideTrainer(id: string, approve: boolean) {
+    await this.cloud.req('/rest/v1/rpc/decide_trainer', { method: 'POST', body: JSON.stringify({ u: id, approve }) });
+    await this.load();
+  }
+  async postAnnouncement(a: { message: string; link?: string; style: 'marquee' | 'card'; days?: number | null }) {
+    const link = a.link?.trim() || null;
+    if (link && !safeLink(link)) throw new CloudError('Links must start with https:// or #.');
+    const ends = a.days ? new Date(Date.now() + a.days * 864e5).toISOString() : null;
+    await this.cloud.req('/rest/v1/announcements', { method: 'POST', body: JSON.stringify({ message: a.message.trim().slice(0, 140), link_url: link, style: a.style, ends_at: ends }) });
+    await this.refreshOwner();
+  }
+  async endAnnouncement(id: string) {
+    await this.cloud.req(`/rest/v1/announcements?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ active: false }) });
+    await this.refreshOwner();
+  }
+
   async removeCoach(id: string) { await this.cloud.req('/rest/v1/rpc/remove_coach', { method: 'POST', body: JSON.stringify({ coach: id }) }); await this.load(); }
 
   async connectCoach(code: string) {
@@ -470,10 +538,10 @@ export class Social {
   }
 
   // ── coaching payments ───────────────────────────────────────────────────
-  async addOffer(o: { name: string; priceCents: number; sessions: number; minutes?: number | null }) {
+  async addOffer(o: { name: string; priceCents: number; sessions: number; minutes?: number | null; pxProgram?: boolean }) {
     if (!o.name.trim()) throw new CloudError('Name the option, like “Single session”.');
     if (!(o.priceCents >= 500 && o.priceCents <= 100000)) throw new CloudError('Price must be between $5 and $1,000.');
-    await this.cloud.req('/rest/v1/coach_offers', { method: 'POST', body: JSON.stringify({ coach_id: this.uid(), name: o.name.trim().slice(0, 60), price_cents: Math.round(o.priceCents), sessions: o.sessions, minutes: o.minutes || null }) });
+    await this.cloud.req('/rest/v1/coach_offers', { method: 'POST', body: JSON.stringify({ coach_id: this.uid(), name: o.name.trim().slice(0, 60), price_cents: Math.round(o.priceCents), sessions: o.sessions, minutes: o.minutes || null, ...(o.pxProgram ? { px_program: true } : {}) }) });
     await this.refreshOffers();
   }
 

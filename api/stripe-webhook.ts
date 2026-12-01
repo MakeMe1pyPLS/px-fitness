@@ -42,6 +42,7 @@ export function coachPaymentRow(s: Record<string, unknown>, _account: string, co
     client_id: m.client_id,
     offer_name: (m.offer_name || 'Coaching').slice(0, 60),
     amount_cents: Number(s.amount_total) || 0,
+    fee_cents: Math.max(0, Math.min(Number(m.px_fee_cents) || 0, Number(s.amount_total) || 0)),
     currency: String(s.currency || 'usd'),
     note: m.note ? m.note.slice(0, 200) : null,
     stripe_session_id: String(s.id),
