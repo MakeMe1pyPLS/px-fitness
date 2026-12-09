@@ -24,12 +24,14 @@ const server = createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
     const user = userFromAuth(req.headers.authorization);
     if (!user) return send(401, { error: 'Sign in first.', code: 'signed_out' });
-    if (u.pathname === '/api/checkout') {
-      db.checkoutCalls++;
-      setTimeout(() => db.subs.set(user.id, { status: 'active', current_period_end: '2026-12-01T00:00:00Z', cancel_at_period_end: false }), 300); // the "webhook"
-      return send(200, { url: `${origin}?checkout=success#you` });
+    // Square, faked: the card form runs in sample mode and /api/plus "charges" it.
+    if (u.pathname === '/api/square-config') return send(200, { demo: true, environment: 'sandbox', applicationId: 'test', locationId: 'test' });
+    if (u.pathname === '/api/plus') {
+      const b = JSON.parse(body || '{}');
+      if (b.action === 'subscribe') { db.checkoutCalls++; db.subs.set(user.id, { status: 'active', current_period_end: '2026-12-01T00:00:00Z', cancel_at_period_end: false }); return send(200, { status: 'active' }); }
+      if (b.action === 'cancel') { const s0 = db.subs.get(user.id); if (s0) s0.cancel_at_period_end = true; return send(200, { status: 'active', cancelAtPeriodEnd: true, endsOn: s0?.current_period_end ?? null }); }
+      return send(200, { ok: true });
     }
-    if (u.pathname === '/api/portal') return send(200, { url: `${origin}#you` });
     if (u.pathname === '/api/checkin') {
       const { messages } = JSON.parse(body);
       db.aiCalls.push(messages);
@@ -167,19 +169,18 @@ await step('free users get the quick check-in; the AI coach is never called', as
   assert.equal(db.aiCalls.length, 0);
 });
 
-await step('upgrade: PX Plus sheet → checkout → back in the app with Plus on', async () => {
+await step('upgrade: PX Plus sheet → Square card → Plus on', async () => {
   await page.goto(origin + '#you');
   await page.getByTestId('account-upgrade').click();
   await page.getByTestId('upgrade-sheet').waitFor();
   await page.getByText('$25').first().waitFor();
   await page.getByText(/Everything else stays free/).waitFor();
   await page.screenshot({ path: 'e2e/shots/cloud-upgrade.png' });
-  await page.getByTestId('upgrade-checkout').click();
-  await page.waitForURL(/#you/);
+  await page.getByTestId('square-demo').waitFor();
+  await page.getByTestId('square-pay').click();
   await page.getByRole('status').getByText(/PX Plus is on/).waitFor({ timeout: 12000 });
   await page.getByTestId('plan-status').getByText('PX Plus').waitFor();
   await page.getByTestId('manage-billing').waitFor();
-  assert.equal(new URL(page.url()).search, '', 'checkout query removed from the URL');
   assert.equal(db.checkoutCalls, 1);
 });
 

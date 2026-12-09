@@ -82,7 +82,7 @@ function seed(): DB {
       { challenge_id: '00000000-0000-4000-8000-00000000c4a1', user_id: P.jordan, status: 'joined', progress: 9 },
       { challenge_id: '00000000-0000-4000-8000-00000000c4a1', user_id: ME, status: 'invited', progress: 0 },
     ],
-    payouts: [{ coach_id: P.coach, stripe_account_id: 'acct_demo', charges_enabled: true }],
+    payouts: [{ coach_id: P.coach, square_merchant_id: 'M_demo', charges_enabled: true }],
     offers: [
       { id: '00000000-0000-4000-8000-0000000000f1', coach_id: P.coach, name: '1× a week · per session', price_cents: 8000, sessions: 1, minutes: 60, active: true },
       { id: '00000000-0000-4000-8000-0000000000f2', coach_id: P.coach, name: '2× a week · per session', price_cents: 6000, sessions: 1, minutes: 60, active: true },
@@ -257,11 +257,25 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
   }
   // server functions (/api)
   const back = `${location.origin}${location.pathname}`;
-  if (p === '/api/checkout') { db.subs = [{ status: 'active', current_period_end: at(30, 0), cancel_at_period_end: false }]; save(); return json(200, { url: `${back}?checkout=success#you` }); }
-  if (p === '/api/portal') return json(200, { url: `${back}#you` });
-  if (p === '/api/connect') { if (body?.action === 'status') { const x = db.payouts.find((y) => y.coach_id === ME); return json(200, { connected: !!x, chargesEnabled: !!x?.charges_enabled }); } if (!db.payouts.some((y) => y.coach_id === ME)) db.payouts.push({ coach_id: ME, stripe_account_id: 'acct_demo_me', charges_enabled: true }); save(); return json(200, { url: `${back}?payouts=done#friends` }); }
-  if (p === '/api/coach-checkout') { const o = db.offers.find((x) => x.id === body.offerId); if (!o) return json(404, { error: 'That option isn’t available anymore.' }); db.payments.unshift({ id: uuid(), coach_id: o.coach_id, client_id: ME, offer_name: o.name, amount_cents: o.price_cents, currency: 'usd', status: 'paid', note: body.note || null, created_at: new Date().toISOString() }); save(); return json(200, { url: `${back}?coachpay=success#friends` }); }
-  // Demo: a fixed SAMPLE answer (the photo is not analysed). The UI labels it.
+  // Square, simulated: no real card is ever charged in preview mode.
+  if (p === '/api/square-config') return json(200, { demo: true, environment: 'sandbox', applicationId: 'demo', locationId: 'demo' });
+  if (p === '/api/plus') {
+    if (body?.action === 'subscribe') { db.subs = [{ status: 'active', current_period_end: day(30), cancel_at_period_end: false }]; save(); return json(200, { status: 'active' }); }
+    if (body?.action === 'card') return json(200, { ok: true });
+    if (body?.action === 'cancel') { const s0 = db.subs[0]; if (s0) s0.cancel_at_period_end = true; save(); return json(200, { status: 'active', cancelAtPeriodEnd: true, endsOn: s0?.current_period_end ?? null }); }
+  }
+  if (p === '/api/square-connect') {
+    if (body?.action === 'status') { const x = db.payouts.find((y) => y.coach_id === ME); return json(200, { connected: !!x, chargesEnabled: !!x?.charges_enabled }); }
+    if (!db.payouts.some((y) => y.coach_id === ME)) db.payouts.push({ coach_id: ME, square_merchant_id: 'M_demo_me', charges_enabled: true });
+    save(); return json(200, { url: `${back}?payouts=done#friends` });
+  }
+  if (p === '/api/coach-pay') {
+    const o = db.offers.find((x) => x.id === body.offerId);
+    if (!o) return json(404, { error: 'That option isn’t available anymore.' });
+    const fee = db.staff.some((x) => x.user_id === o.coach_id && x.role === 'trainer') ? Math.round((o.price_cents * (db.settings?.fee_bps ?? 0)) / 10000) : 0;
+    db.payments.unshift({ id: uuid(), coach_id: o.coach_id, client_id: ME, offer_name: o.name, amount_cents: o.price_cents, fee_cents: fee, currency: 'usd', status: 'paid', note: body.note || null, created_at: new Date().toISOString() });
+    save(); return json(200, { ok: true, amountCents: o.price_cents, receiptUrl: null });
+  }
   if (p === '/api/food-photo') return json(200, { demo: true, not_food: false, meal_name: 'Sample: chicken, rice & broccoli', caveat: 'Demo sample, not from your photo.', items: [
     { name: 'Grilled chicken breast', grams: 150, kcal: 248, protein_g: 46.5, carbs_g: 0, fat_g: 5.4, confidence: 'medium' },
     { name: 'White rice, cooked', grams: 180, kcal: 234, protein_g: 4.9, carbs_g: 50.8, fat_g: 0.5, confidence: 'medium' },

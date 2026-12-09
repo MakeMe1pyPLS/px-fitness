@@ -2,9 +2,9 @@
 //
 // Talks to Supabase Auth and the REST API with plain fetch (no SDK), using the
 // public anon key plus the signed-in user's token. Row-level security on the
-// server decides what each user can read or write. Payments are handled by
-// /api/checkout and /api/portal (server-side) and confirmed by the Stripe
-// webhook, so nothing here can mark an account as paid.
+// server decides what each user can read or write. Payments go through Square:
+// /api/plus (server-side) saves the card and starts the subscription, and the
+// Square webhook keeps it in sync, so nothing here can mark an account as paid.
 
 import { CLOUD, cloudEnabled } from '../config';
 import type { AppData } from './types';
@@ -239,7 +239,7 @@ export class Cloud {
     }
   }
 
-  /** After returning from Stripe, the webhook may take a few seconds. */
+  /** After a payment, the Square webhook may take a few seconds. */
   async waitForActive(tries = 8, delayMs = 2000) {
     for (let i = 0; i < tries; i++) {
       const sub = await this.refreshSub();
@@ -259,14 +259,24 @@ export class Cloud {
     return body;
   }
 
-  async startCheckout(): Promise<string> {
-    const body = await this.callApi('/api/checkout', { returnTo: this.redirectTo() });
-    return body.url as string;
+  /** Start PX Plus with a card token from Square's card form. */
+  async subscribePlus(sourceId: string) {
+    const r = (await this.callApi('/api/plus', { action: 'subscribe', sourceId })) as { status: string };
+    await this.refreshSub();
+    return r.status;
   }
 
-  async openPortal(): Promise<string> {
-    const body = await this.callApi('/api/portal', { returnTo: this.redirectTo() });
-    return body.url as string;
+  /** Replace the card PX Plus is billed to. */
+  async updatePlusCard(sourceId: string) {
+    await this.callApi('/api/plus', { action: 'card', sourceId });
+    await this.refreshSub();
+  }
+
+  /** Cancel PX Plus; it stays on until the end of the month already paid for. */
+  async cancelPlus() {
+    const r = (await this.callApi('/api/plus', { action: 'cancel' })) as { endsOn?: string | null };
+    await this.refreshSub();
+    return r.endsOn ?? null;
   }
 
   async scanFood(image: string, mediaType: string, note: string) {

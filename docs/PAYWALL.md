@@ -1,50 +1,68 @@
-# Accounts, sync and PX Plus ($25/month)
+# Accounts, sync and PX Plus ($25/month) — payments by Square
 
 ## What it does
 - **Accounts (free):** email + password. A person's app data is backed up to their
   account and follows them to other devices. Progress photos stay on the device.
-- **PX Plus ($25/month):** unlocks the AI check-in coach. Everything else stays free.
-- **Who decides "paid":** only the Stripe webhook (`api/stripe-webhook.ts`) writes the
-  `subscriptions` table. The AI endpoint checks it on the server
-  (`use_ai_credit()` in Postgres) before every reply, with a daily cap (30 by default).
+- **PX Plus ($25/month):** unlocks the AI check-in coach and the photo calorie scan.
+  Billed by Square on PX Fitness's own Square account. Everything else stays free.
+- **Who decides "paid":** only the server (`api/plus.ts`, after Square confirms) and the
+  Square webhook (`api/square-webhook.ts`) write the `subscriptions` table. The AI endpoints
+  check it in Postgres (`use_ai_credit()`) before every reply, with a daily cap (30 by default).
+- **Cards:** typed into Square's own card fields (Web Payments SDK) inside the app. PX never
+  sees card numbers; the server only gets a one-time token.
 
 ## How the pieces fit
 | Piece | Where | Secret? |
 |---|---|---|
 | Sign in, backup, plan status | `src/lib/cloud.ts` (browser → Supabase, row-level security) | No (anon key is public) |
-| Start checkout / billing portal | `api/checkout.ts`, `api/portal.ts` | Uses Stripe secret + Supabase service role |
-| Mark accounts paid / canceled | `api/stripe-webhook.ts` (signature-checked) | Uses webhook secret + service role |
-| AI coach | `api/checkin.ts` | Uses Anthropic key |
-| Food photo scan | `api/food-photo.ts` | Uses Anthropic key (vision); shares the daily AI cap; photo is not stored |
-| Database | `supabase/migrations/0001_accounts_paywall.sql` | — |
+| Card form | `src/components/SquareCard.tsx` + `api/square-config.ts` | No (app ID + location ID are public) |
+| PX Plus subscribe / change card / cancel | `api/plus.ts` | Square access token + Supabase service role |
+| Trainers connect Square (sign-in) | `api/square-connect.ts`, `api/square-oauth.ts` | Square app secret; trainer tokens stored AES-encrypted |
+| Clients pay a coach/trainer | `api/coach-pay.ts` | Trainer's own Square token (server only) |
+| Keep everything in sync | `api/square-webhook.ts` (signature-checked) | Webhook signature key |
+| AI coach / food photo | `api/checkin.ts`, `api/food-photo.ts` | Anthropic key |
+| Database | `supabase/migrations/0001`–`0007` | — |
 
-If `PX_SUPABASE_URL` isn't set at build time, accounts and the paywall are hidden and
-the app runs fully on-device like before.
+If `PX_SUPABASE_URL` isn't set at build time, accounts and payments are hidden and
+the app runs fully on-device.
 
-## Setup checklist
-1. **Supabase:** project created, migration applied.
-   Auth → URL Configuration → Site URL = the live site URL (so email links come back to the app).
-2. **Vercel env vars** (Project → Settings → Environment Variables):
-   - Public: `PX_SUPABASE_URL`, `PX_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`
-   - Secret: `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`
-   - Optional: `PX_PRICE_CENTS` (default 2500), `PX_AI_DAILY_LIMIT` (default 30)
-3. **Stripe (test mode first):** Developers → Webhooks → add endpoint
-   `https://<site>/api/stripe-webhook` with events `checkout.session.completed`,
-   `customer.subscription.created`, `customer.subscription.updated`,
-   `customer.subscription.deleted`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
-   Settings → Billing → Customer portal: turn on cancel + update payment method.
-4. Redeploy. Test with card `4242 4242 4242 4242`, any future date, any CVC.
-5. Going live: swap in the live Stripe secret key and a live-mode webhook secret.
+## Square setup (PX Fitness does this; nobody shares a password)
+1. **Square Developer account:** sign in at developer.squareup.com with PX Fitness's Square
+   login. Create an application named "PX-Fitness".
+2. **Start in Sandbox** (test mode). In the app's *Credentials* page (Sandbox tab) copy the
+   Application ID and Access token. Find the Location ID under *Locations*.
+3. **OAuth** (so trainers can connect their own Square): *OAuth* page → Redirect URL =
+   `https://<site>/api/square-oauth`. Copy the Application secret.
+4. **Webhooks:** *Webhooks* → Add subscription → URL `https://<site>/api/square-webhook`, events:
+   `subscription.created`, `subscription.updated`, `invoice.payment_made`,
+   `invoice.scheduled_charge_failed`, `refund.created`, `refund.updated`,
+   `oauth.authorization.revoked`. Copy its Signature key.
+5. **Vercel env vars** (Project → Settings → Environment Variables), added by the owner:
+   - `SQUARE_ENVIRONMENT` = `sandbox` (later `production`)
+   - `SQUARE_APPLICATION_ID`, `SQUARE_LOCATION_ID` (public)
+   - Secret: `SQUARE_ACCESS_TOKEN`, `SQUARE_APPLICATION_SECRET`, `SQUARE_WEBHOOK_SIGNATURE_KEY`
+   - Optional: `SQUARE_WEBHOOK_URL` (only if the site URL differs), `PX_PRICE_CENTS` (default 2500)
+   - Also: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PX_SUPABASE_URL`,
+     `PX_SUPABASE_ANON_KEY`, `ANTHROPIC_API_KEY`
+6. Redeploy. Test PX Plus with Square's sandbox card `4111 1111 1111 1111`, any future date,
+   any CVV, ZIP `94103`. The PX Plus plan is created in Square's catalog automatically on the
+   first subscription. (To change the price later: update `PX_PRICE_CENTS` and clear
+   `platform_settings.square_plan_variation_id` so a new plan is made; existing members keep theirs.)
+7. **PX's cut from trainers:** only if the owner turns it on. Square must allow PX's app to
+   collect application fees (the `PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS` permission, requested
+   automatically when trainers connect). Ask Square developer support to confirm it's enabled
+   before setting a cut above 0%.
+8. **Going live:** switch `SQUARE_ENVIRONMENT` to `production` and replace the IDs, token, secret
+   and webhook key with the *Production* ones (webhook subscription created again in Production).
+   Trainers connected in sandbox must reconnect.
 
 ## Tested
-- Unit: sync decisions, email-link parsing, auth error wording, Stripe form encoding,
-  webhook signature (valid/tampered/stale/wrong secret), subscription row mapping,
-  redirect safety.
-- Browser (`e2e/cloud.mjs`, fake Supabase/Stripe/AI): sign-up, backup, auto-backup,
-  free users never hit the AI, checkout → Plus on, AI check-in saves data, crisis text
-  never leaves the device, daily-limit fallback, wrong password, new-phone restore,
-  conflict choice, confirmation/reset/expired links, sign-out, no sideways scroll.
-- **Not yet tested against the real services.** Do one full test-mode purchase after setup.
+- Unit: Square webhook signature (valid/tampered/wrong URL/wrong key/unset), subscription
+  status mapping, OAuth state signing/expiry, token encryption (tamper + key change), card
+  error wording, PX cut math, coach payment recording (only COMPLETED payments), redirect safety.
+- Database: 186 security checks, incl. trainers can't read their own encrypted tokens, members
+  can't read Square customer/card IDs, nobody but the server marks payments or plans.
+- Browser suites updated for Square (sample card form); not yet run against real Square.
 
 # Friends tab
 
@@ -95,14 +113,11 @@ browser steps (19 total). Not yet run against the real Supabase project.
 
 Rules in `supabase/migrations/0004_payments_events.sql`.
 
-- **Coaching payments (Stripe Connect, direct charges):** the coach taps "Connect Stripe" and
-  finishes Stripe's own sign-up (ID, bank). Clients connected to that coach see the coach's prices
-  and pay through Stripe Checkout on the coach's account. Money lands with the coach, Stripe's fee
-  comes from the coach's side, and PX-Fitness takes nothing. Only the server records payments.
-  Setup: in Stripe → Connect, enable Connect; add a second webhook destination at the same URL
-  (`/api/stripe-webhook`) for **connected accounts** with `checkout.session.completed`,
-  `checkout.session.async_payment_succeeded` and `account.updated`, and put its signing secret in
-  `STRIPE_CONNECT_WEBHOOK_SECRET`.
+- **Coaching payments (Square, on the coach's own account):** the coach taps "Connect Square" and
+  signs in on Square's page (OAuth). Clients connected to that coach see the coach's prices and pay
+  with Square's card form; the charge is made on the coach's Square account. Money lands with the
+  coach, Square's fee comes from the coach's side, plus PX's cut for independent trainers if the
+  owner set one. Only the server records payments, and only after Square completes them.
 - **PX Saturdays:** coaches post free sessions (time, place, spots). Friends and clients see them
   in Friends; anyone with the share link can sign up, even without adding friends. Capacity is
   enforced in the database. The coach sees who's coming.
@@ -115,7 +130,7 @@ Rules in `supabase/migrations/0004_payments_events.sql`.
   Shared with a coach only if check-ins are shared.
 
 Tested: 110 database security checks, 95 unit tests, 24/24 two-person browser steps (twice),
-all earlier suites. Not yet run against real Supabase or Stripe.
+all earlier suites. Not yet run against real Supabase or Square.
 
 ## Coaches are staff (0005)
 
@@ -128,11 +143,11 @@ Coach status isn't a switch members can flip. `supabase/migrations/0005_staff_ro
 
 ## Trainers & owner tools (0006)
 - **Roles:** `owner` (PX Fitness), `coach` (PX team, added by the owner), `trainer` (independent, signs up in the app).
-  All three can take clients, post sessions, set prices and get paid via Stripe Connect.
+  All three can take clients, post sessions, set prices and get paid via their own Square account.
 - **Trainer sign-up:** Friends → Coach → *Become a trainer*. With **Approve trainers first** on (default) they wait
   in the owner's queue; with it off they're trainers immediately.
-- **PX's cut:** owner sets 0–30% (default 0). Charged as a Stripe *application fee* on trainers' payments only, paid to
-  PX's own Stripe account. Owner and PX-team coaches never pay it. Recorded per payment in `coaching_payments.fee_cents`.
+- **PX's cut:** owner sets 0–30% (default 0). Charged as a Square *application fee* (`app_fee_money`) on trainers' payments only, paid to
+  PX's own Square account. Owner and PX-team coaches never pay it. Recorded per payment in `coaching_payments.fee_cents`.
 - **Owner only (database-enforced):** Owner dashboard on Home (approve/decline/remove trainers, earnings, PX cut),
   *Official PX program* offers, PX events shown to every member (`px_events`), and announcements:
   a marquee banner on every screen or a Home card, visible signed in or not.

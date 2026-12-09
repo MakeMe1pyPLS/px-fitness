@@ -61,8 +61,9 @@ await step('Coach: notes from sample coach and paying for a session', async () =
   assert.match(await page.getByTestId('coach-section').innerText(), /PX Coach/);
   await page.getByTestId('pay-coach').click();
   await page.getByTestId('pay-offer').first().click();
-  await page.getByTestId('pay-go').click();
-  await page.getByRole('status').filter({ hasText: 'Payment sent' }).waitFor();
+  await page.getByTestId('square-demo').waitFor();
+  await page.getByTestId('square-pay').click();
+  await page.getByRole('status').filter({ hasText: /^Paid \$/ }).waitFor();
   await page.getByTestId('demo-banner').waitFor();
   await page.screenshot({ path: 'e2e/shots/demo-coach.png' });
 });

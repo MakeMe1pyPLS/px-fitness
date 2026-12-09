@@ -5,8 +5,8 @@ import { LADDERS, levelOf, nextLevel, skillSummary } from '../src/lib/skills';
 import { buildCoachShare, buildSnapshot, buildFeed, eventsOn, money, type CoachEvent, type SocialProfile } from '../src/lib/social';
 import { nextStep } from '../src/lib/checkinBot';
 import { emptyData, migrate, Store } from '../src/lib/store';
-import { coachPaymentRow } from '../api/stripe-webhook';
-import { feeFor } from '../api/coach-checkout';
+import { paymentRow } from '../api/coach-pay';
+import { feeFor } from '../api/_square';
 
 const T = '2026-11-11'; // a Wednesday
 const ev = (o: Partial<UpcomingEvent>): UpcomingEvent => ({ id: 'e', kind: 'competition', label: '', date: T, createdAt: '', ...o });
@@ -114,16 +114,14 @@ test('events on a day, and money formatting', () => {
   assert.equal(money(2550), '$25.50');
 });
 
-test('coach payments are recorded only for the coach who owns the Stripe account', () => {
-  const s = { id: 'cs_1', amount_total: 8000, currency: 'usd', metadata: { px_kind: 'coaching', coach_id: 'coach-1', client_id: 'client-1', offer_name: 'Single session', note: 'Sat mornings' } };
-  const row = coachPaymentRow(s, 'acct_1', 'coach-1')!;
-  assert.deepEqual([row.coach_id, row.client_id, row.amount_cents, row.stripe_session_id, row.note], ['coach-1', 'client-1', 8000, 'cs_1', 'Sat mornings']);
-  assert.equal(coachPaymentRow(s, 'acct_2', 'coach-2'), null, 'metadata naming another coach is ignored');
-  assert.equal(coachPaymentRow(s, 'acct_1', null), null, 'unknown account');
-  assert.equal(coachPaymentRow({ ...s, metadata: { ...s.metadata, px_kind: 'other' } }, 'acct_1', 'coach-1'), null);
-  assert.equal(row.fee_cents, 0, 'no PX cut unless one was charged');
-  assert.equal(coachPaymentRow({ ...s, metadata: { ...s.metadata, px_fee_cents: '800' } }, 'acct_1', 'coach-1')!.fee_cents, 800);
-  assert.equal(coachPaymentRow({ ...s, metadata: { ...s.metadata, px_fee_cents: '99999' } }, 'acct_1', 'coach-1')!.fee_cents, 8000, 'never more than the payment');
+test('coach payments are recorded only when Square completes them', () => {
+  const a = { coachId: 'coach-1', clientId: 'client-1', offerName: 'Single session', feeCents: 0, note: 'Sat mornings' };
+  const row = paymentRow({ id: 'PAY_1', status: 'COMPLETED', amount_money: { amount: 8000 } }, a)!;
+  assert.deepEqual([row.coach_id, row.client_id, row.amount_cents, row.square_payment_id, row.note, row.fee_cents], ['coach-1', 'client-1', 8000, 'PAY_1', 'Sat mornings', 0]);
+  assert.equal(paymentRow({ id: 'PAY_2', status: 'FAILED', amount_money: { amount: 8000 } }, a), null, 'failed payments are never recorded');
+  assert.equal(paymentRow({ id: 'PAY_3', status: 'APPROVED', amount_money: { amount: 8000 } }, a), null, 'not captured yet');
+  assert.equal(paymentRow({ id: 'PAY_4', status: 'COMPLETED', amount_money: { amount: 8000 } }, { ...a, feeCents: 800 })!.fee_cents, 800);
+  assert.equal(paymentRow({ id: 'PAY_5', status: 'COMPLETED', amount_money: { amount: 500 } }, { ...a, feeCents: 99999 })!.fee_cents, 500, 'never more than the payment');
 });
 
 test('PX cut: basis points, capped at 30%, trainer always keeps something', () => {

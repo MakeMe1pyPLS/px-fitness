@@ -783,3 +783,6 @@ label.btn { cursor: pointer; }
 .owner-totals span { font-size: var(--t-xs); color: var(--ink-2); }
 .app-row { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
 .px-program { border-color: var(--ember); color: var(--ink); }
+/* Square card form */
+.sq-card { min-height: 92px; }
+.sq-demo { display: grid; gap: 4px; padding: 14px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); }

@@ -15,20 +15,25 @@ const server = createServer(async (req, res) => {
     const me = who(req.headers.authorization)?.id;
     const send = (st, b) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (!me) return send(401, { error: 'Sign in first.', code: 'signed_out' });
-    if (req.url === '/api/connect') {
+    if (req.url === '/api/square-connect') {
       if (!db.profiles.get(me)?.is_coach) return send(403, { error: 'Turn on coach mode first.', code: 'not_coach' });
       if (body.action === 'status') { const p = db.payouts.get(me); return send(200, { connected: !!p, chargesEnabled: !!p?.charges_enabled }); }
-      db.payouts.set(me, { coach_id: me, stripe_account_id: 'acct_' + me.slice(0, 8), charges_enabled: true }); // onboarding "completed"
+      db.payouts.set(me, { coach_id: me, square_merchant_id: 'M_' + me.slice(0, 8), charges_enabled: true }); // Square sign-in "completed"
       return send(200, { url: `${origin}?payouts=done#friends` });
     }
-    if (req.url === '/api/coach-checkout') {
+    if (req.url === '/api/square-config') {
+      if (body.coachId && !db.payouts.get(body.coachId)?.charges_enabled) return send(409, { error: 'This coach hasn’t finished setting up payments yet.' });
+      return send(200, { demo: true, environment: 'sandbox', applicationId: 'test', locationId: 'test' });
+    }
+    if (req.url === '/api/coach-pay') {
+      if (!body.sourceId) return send(400, { error: 'Enter your card first.' });
       const offer = db.offers.find((o) => o.id === body.offerId && o.active);
       if (!offer) return send(404, { error: 'That option isn’t available anymore.' });
       if (!db.coach.some((l) => l.client_id === me && l.coach_id === offer.coach_id && l.status === 'accepted')) return send(403, { error: 'Connect with this coach first.' });
       if (!db.payouts.get(offer.coach_id)?.charges_enabled) return send(409, { error: 'Your coach hasn’t finished setting up payments yet.' });
-      // Simulates Stripe checkout + the connected-account webhook recording the payment.
+      // Simulates Square charging the card on the coach's account.
       db.payments.unshift({ id: uuid(), coach_id: offer.coach_id, client_id: me, offer_name: offer.name, amount_cents: offer.price_cents, currency: 'usd', status: 'paid', note: body.note || null, created_at: new Date().toISOString() });
-      return send(200, { url: `${origin}?coachpay=success#friends` });
+      return send(200, { ok: true, amountCents: offer.price_cents, receiptUrl: null });
     }
     return send(404, {});
   }
@@ -541,10 +546,10 @@ await step('coming up: Bri adds a fight tomorrow; Today tapers; coach sees it', 
   await alex.keyboard.press('Escape');
 });
 
-await step('payments: Alex connects Stripe and sets a price; Bri pays; both see it', async () => {
+await step('payments: Alex connects Square and sets a price; Bri pays; both see it', async () => {
   page = alex;
-  await alex.getByTestId('connect-stripe').click();
-  await toast(alex, /Stripe is connected/);
+  await alex.getByTestId('connect-square').click();
+  await toast(alex, /Square is connected/);
   assert.ok(!alex.url().includes('payouts='), 'return flag cleared');
   await alex.getByTestId('add-offer').click();
   await alex.getByTestId('of-price').fill('80');
@@ -558,8 +563,9 @@ await step('payments: Alex connects Stripe and sets a price; Bri pays; both see 
   await bri.getByTestId('pay-coach').getByText('Single session').waitFor();
   await bri.getByTestId('pay-offer').click();
   await bri.getByTestId('pay-note').fill('Saturday mornings');
-  await bri.getByTestId('pay-go').click();
-  await toast(bri, /Payment sent/);
+  await bri.getByTestId('square-demo').waitFor();
+  await bri.getByTestId('square-pay').click();
+  await toast(bri, /Paid \$80/);
   await bri.getByTestId('pay-coach').getByText(/Paid: Single session \$80/).waitFor({ timeout: 10000 });
   page = alex;
   await alex.reload();

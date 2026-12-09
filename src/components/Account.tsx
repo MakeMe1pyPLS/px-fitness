@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { SquareCard } from './SquareCard';
 import { ConfirmDialog, Sheet, cloud, useCloud, useToast } from './core';
 import { CLOUD } from '../config';
 import { CloudError, isActive } from '../lib/cloud';
@@ -93,16 +94,8 @@ export function NewPasswordSheet({ onClose }: { onClose: () => void }) {
 // ── Upgrade ───────────────────────────────────────────────────────────────
 export function UpgradeSheet({ onClose, reason }: { onClose: () => void; reason?: string }) {
   const c = useCloud();
+  const toast = useToast();
   const [auth, setAuth] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const checkout = async () => {
-    setErr(null);
-    setBusy(true);
-    try { location.assign(await cloud.startCheckout()); }
-    catch (e) { setErr(errMsg(e)); setBusy(false); }
-  };
 
   if (auth) return <AuthSheet initial="signup" onClose={() => setAuth(false)} />;
   return (
@@ -112,16 +105,45 @@ export function UpgradeSheet({ onClose, reason }: { onClose: () => void; reason?
         <div className="plan-price"><span className="display">{CLOUD.plan.priceLabel.split('/')[0]}</span><span className="muted">/month</span></div>
         <ul className="plan-list">
           <li><b>AI check-in coach.</b> Talk through how you’re feeling in your own words. It asks follow-ups and saves your check-in for you.</li>
-          <li>Up to {CLOUD.aiDailyLimit} AI coach messages a day.</li>
-          <li>Cancel anytime from Billing on the You tab.</li>
+          <li><b>Photo calorie scan.</b> Snap your plate and get an editable calorie estimate.</li>
+          <li>Up to {CLOUD.aiDailyLimit} AI messages a day.</li>
+          <li>Billed monthly. Cancel anytime from Membership on the You tab.</li>
         </ul>
         <p className="small muted">Everything else stays free: workouts, progress, meals, insights and the quick check-in.</p>
-        {err && <p className="form-error" role="alert" data-testid="upgrade-error">{err}</p>}
         {c.session
-          ? <button className="btn btn-primary btn-block" onClick={checkout} disabled={busy} data-testid="upgrade-checkout">{busy ? 'Opening checkout…' : `Continue to payment`}</button>
+          ? <SquareCard intent="STORE" amountCents={CLOUD.plan.priceCents} label={`Start ${CLOUD.plan.name} · ${CLOUD.plan.priceLabel}`}
+              onToken={async (t) => { const st = await cloud.subscribePlus(t); toast(st === 'active' ? 'PX Plus is on. The AI coach is ready in your check-in.' : 'Card saved. PX Plus is activating…'); onClose(); }} />
           : <button className="btn btn-primary btn-block" onClick={() => setAuth(true)} data-testid="upgrade-signin">Create an account to continue</button>}
-        <p className="small muted">Payments are handled securely by Stripe. PX-Fitness never sees your card number.</p>
       </div>
+    </Sheet>
+  );
+}
+
+/** PX Plus members: change the card or cancel. */
+export function MembershipSheet({ onClose }: { onClose: () => void }) {
+  const c = useCloud();
+  const toast = useToast();
+  const [mode, setMode] = useState<'menu' | 'card'>('menu');
+  const [confirm, setConfirm] = useState(false);
+  const ending = !!c.sub?.cancel_at_period_end;
+  return (
+    <Sheet title="Membership" onClose={onClose} label="PX Plus membership">
+      <div className="stack" data-testid="membership-sheet">
+        <div className="list small">
+          <div className="list-row"><span className="muted">Plan</span><b>{CLOUD.plan.name} · {CLOUD.plan.priceLabel}</b></div>
+          {c.sub?.status === 'past_due' && <div className="list-row"><span className="text-warn">Last payment failed</span><span>Update your card</span></div>}
+          {c.sub?.current_period_end && <div className="list-row"><span className="muted">{ending ? 'Ends' : 'Paid through'}</span><span>{fmtDate(c.sub.current_period_end)}</span></div>}
+        </div>
+        {mode === 'card'
+          ? <SquareCard intent="STORE" amountCents={CLOUD.plan.priceCents} label="Save new card" onToken={async (t) => { await cloud.updatePlusCard(t); toast('Card updated'); setMode('menu'); }} />
+          : <>
+              <button className="btn btn-outline" onClick={() => setMode('card')} data-testid="plus-card">Change card</button>
+              {!ending && <button className="btn btn-ghost" onClick={() => setConfirm(true)} data-testid="plus-cancel">Cancel PX Plus</button>}
+              {ending && <p className="small muted">Your membership is canceled and stays on until the date above.</p>}
+            </>}
+      </div>
+      {confirm && <ConfirmDialog danger title="Cancel PX Plus?" body="You keep PX Plus until the end of the month you’ve paid for. You won’t be charged again." confirmLabel="Cancel membership" onCancel={() => setConfirm(false)}
+        onConfirm={async () => { setConfirm(false); try { const end = await cloud.cancelPlus(); toast(end ? `Canceled. PX Plus stays on until ${fmtDate(end)}.` : 'Canceled.'); } catch (e) { toast(errMsg(e)); } }} />}
     </Sheet>
   );
 }
@@ -148,16 +170,11 @@ export function SyncConflict() {
 export function AccountCard() {
   const c = useCloud();
   const toast = useToast();
-  const [sheet, setSheet] = useState<null | 'signin' | 'signup' | 'upgrade'>(null);
+  const [sheet, setSheet] = useState<null | 'signin' | 'signup' | 'upgrade' | 'membership'>(null);
   const [confirm, setConfirm] = useState<null | 'signout' | 'wipe'>(null);
-  const [busy, setBusy] = useState(false);
   if (!c.enabled) return null;
 
-  const plus = isActive(c.sub);
-  const billing = async () => {
-    setBusy(true);
-    try { location.assign(await cloud.openPortal()); } catch (e) { toast(errMsg(e)); setBusy(false); }
-  };
+  const plus = isActive(c.sub) || c.sub?.status === 'past_due';
   const syncLabel = c.sync === 'syncing' ? 'Saving…' : c.sync === 'error' ? (c.syncError ?? 'Couldn’t sync') : c.syncedAt ? `Backed up ${new Date(c.syncedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'Not backed up yet';
 
   return (
@@ -178,7 +195,7 @@ export function AccountCard() {
           </div>
           {c.sync === 'error' && <button className="btn btn-outline btn-sm" onClick={() => cloud.push().catch(() => toast('Still can’t reach the server.'))}>Try backup again</button>}
           {plus
-            ? <button className="btn btn-outline" onClick={billing} disabled={busy} data-testid="manage-billing">Billing & cancel</button>
+            ? <button className="btn btn-outline" onClick={() => setSheet('membership')} data-testid="manage-billing">Membership</button>
             : <button className="btn btn-primary" onClick={() => setSheet('upgrade')} data-testid="account-upgrade">Get {CLOUD.plan.name} · {CLOUD.plan.priceLabel}</button>}
           <div className="row"><button className="btn btn-ghost btn-sm" onClick={() => setConfirm('signout')} data-testid="account-signout">Sign out</button><button className="btn btn-ghost btn-sm" onClick={() => setConfirm('wipe')}>Delete cloud backup</button></div>
           <p className="small muted">Progress photos stay on this device and aren’t backed up.</p>
@@ -186,22 +203,9 @@ export function AccountCard() {
       )}
       {(sheet === 'signin' || sheet === 'signup') && <AuthSheet initial={sheet} onClose={() => setSheet(null)} />}
       {sheet === 'upgrade' && <UpgradeSheet onClose={() => setSheet(null)} />}
+      {sheet === 'membership' && <MembershipSheet onClose={() => setSheet(null)} />}
       {confirm === 'signout' && <ConfirmDialog title="Sign out?" body="Your data stays on this device. Sign back in anytime to keep backing it up." confirmLabel="Sign out" onCancel={() => setConfirm(null)} onConfirm={async () => { setConfirm(null); await cloud.signOut(); toast('Signed out'); }} />}
       {confirm === 'wipe' && <ConfirmDialog danger title="Delete cloud backup?" body="This removes the copy saved to your account. Data on this device isn’t touched, and it will back up again the next time you make a change." confirmLabel="Delete backup" onCancel={() => setConfirm(null)} onConfirm={async () => { setConfirm(null); try { await cloud.deleteCloudData(); toast('Cloud backup deleted'); } catch (e) { toast(errMsg(e)); } }} />}
     </section>
   );
-}
-
-/** Handles ?checkout=success / cancel after Stripe sends the user back. */
-export function useCheckoutReturn() {
-  const toast = useToast();
-  useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    const r = q.get('checkout');
-    if (!r) return;
-    history.replaceState(null, '', location.pathname + location.hash);
-    if (r === 'cancel') { toast('Checkout canceled. You weren’t charged.'); return; }
-    toast('Payment received. Turning on PX Plus…');
-    void cloud.waitForActive().then((ok) => toast(ok ? 'PX Plus is on. The AI coach is ready in your check-in.' : 'Payment went through, but PX Plus is still activating. Check again in a minute.'));
-  }, [toast]);
 }

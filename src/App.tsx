@@ -22,7 +22,7 @@ import { Friends } from './screens/Friends';
 import { cloudEnabled } from './config';
 import { BizClients, BizDesk, BizPayments, BizSchedule, BizSetup } from './screens/coach/Business';
 import { BRAND } from './brand';
-import { NewPasswordSheet, SyncConflict, useCheckoutReturn } from './components/Account';
+import { NewPasswordSheet, SyncConflict } from './components/Account';
 import { linkResult } from './linkResult';
 import { useToast } from './components/core';
 
@@ -63,7 +63,6 @@ function Shell() {
   const active = activeSession(data);
   const toast = useToast();
   const [resetPw, setResetPw] = useState(false);
-  useCheckoutReturn();
   useEffect(() => {
     if (linkResult.error) toast(linkResult.error);
     else if (linkResult.type === 'recovery') setResetPw(true);

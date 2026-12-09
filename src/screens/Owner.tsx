@@ -45,7 +45,7 @@ function OwnerSheet({ onClose }: { onClose: () => void }) {
             <div className="seg" role="group" aria-label="PX cut" data-testid="fee-picker">
               {FEES.map((b) => <button key={b} aria-pressed={st.fee_bps === b} onClick={() => save(st.require_approval, b)} data-testid={`fee-${b}`}>{b === 0 ? 'None' : pct(b)}</button>)}
             </div>
-            <p className="small muted">Taken automatically by Stripe from independent trainers’ payments and paid to PX’s Stripe account. PX team coaches and your own sessions never pay it. Changes apply to new payments only.</p>
+            <p className="small muted">Taken automatically by Square from independent trainers’ payments and paid to PX’s Square account. Square must approve PX’s app for application fees first. PX team coaches and your own sessions never pay it. Changes apply to new payments only.</p>
           </div>
         </section>
 

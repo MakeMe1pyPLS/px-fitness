@@ -1,4 +1,4 @@
-// Public, browser-safe settings. Secrets (Stripe secret key, Supabase service
+// Public, browser-safe settings. Secrets (Square tokens, Supabase service
 // role key, Anthropic key) live ONLY in Vercel environment variables and are
 // read by the functions in /api. Never put them here.
 //
@@ -17,7 +17,7 @@ if (DEMO) installDemo();
 export const CLOUD = {
   supabaseUrl: DEMO ? DEMO_BASE : __PX_SUPABASE_URL__,
   supabaseAnonKey: DEMO ? 'demo' : __PX_SUPABASE_ANON_KEY__,
-  plan: { name: 'PX Plus', priceLabel: '$25/month' },
+  plan: { name: 'PX Plus', priceLabel: '$25/month', priceCents: 2500 },
   aiDailyLimit: 30,
 };
 

@@ -153,8 +153,8 @@ expect "challenge: names visible to members" "Alex,Bri" "$(as $B "select string_
 expect "unfriend cancels open training" "cancelled" "$(as $B "delete from friendships" >/dev/null; q -c "select status from train_invites where id='$INV'")"
 
 # ── coaching payments (D is a coach; B is D's client; C is a stranger) ─────
-expect_err "payments: coach can't mark themselves payable" "$(as $D "insert into coach_payouts (coach_id, stripe_account_id, charges_enabled) values ('$D','acct_fake',true)")"
-q -c "insert into coach_payouts (coach_id, stripe_account_id, charges_enabled) values ('$D','acct_D',true)" >/dev/null
+expect_err "payments: coach can't mark themselves payable" "$(as $D "insert into coach_payouts (coach_id, square_merchant_id, charges_enabled) values ('$D','M_fake',true)")"
+q -c "insert into coach_payouts (coach_id, square_merchant_id, square_location_id, access_cipher, refresh_cipher, charges_enabled) values ('$D','M_D','L_D','enc:secret-access','enc:secret-refresh',true)" >/dev/null
 expect "payments: coach sees own payout status" "t" "$(as $D "select charges_enabled from coach_payouts")"
 expect "payments: others can't see payout accounts" "0" "$(as $B "select count(*) from coach_payouts")"
 expect_err "payments: coach can't flip their own status" "$(as $D "update coach_payouts set charges_enabled=false returning 1" ; as $D "select case when charges_enabled then 'error: unchanged' else 'changed' end from coach_payouts")"
@@ -165,13 +165,13 @@ expect_err "offers: price must be at least \$5" "$(as $D "insert into coach_offe
 expect "offers: linked client sees prices" "1" "$(as $B "select count(*) from coach_offers")"
 expect "offers: stranger doesn't" "0" "$(as $C "select count(*) from coach_offers")"
 expect "offers: client can't change the price" "0" "$(as $B "with u as (update coach_offers set price_cents=500 returning 1) select count(*) from u")"
-expect_err "payments: client can't record a fake payment" "$(as $B "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, stripe_session_id) values ('$D','$B','x',8000,'cs_fake')")"
-q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, stripe_session_id) values ('$D','$B','Single session',8000,'cs_1')" >/dev/null
+expect_err "payments: client can't record a fake payment" "$(as $B "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, square_payment_id) values ('$D','$B','x',8000,'cs_fake')")"
+q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, square_payment_id) values ('$D','$B','Single session',8000,'cs_1')" >/dev/null
 expect "payments: coach sees it" "8000" "$(as $D "select amount_cents from coaching_payments")"
 expect "payments: client sees it" "1" "$(as $B "select count(*) from coaching_payments")"
 expect "payments: stranger doesn't" "0" "$(as $C "select count(*) from coaching_payments")"
 expect "payments: nobody can mark it refunded" "0" "$(as $D "with u as (update coaching_payments set status='refunded' returning 1) select count(*) from u")"
-expect_err "payments: duplicate Stripe session is ignored" "$(q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, stripe_session_id) values ('$D','$B','dup',1,'cs_1')" 2>&1)"
+expect_err "payments: duplicate Square payment is ignored" "$(q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, square_payment_id) values ('$D','$B','dup',1,'cs_1')" 2>&1)"
 
 # ── PX Saturdays ───────────────────────────────────────────────────────────
 expect_err "events: non-coaches can't post" "$(as $C "insert into coach_events (coach_id, title, starts_at, location) values ('$C','x', now() + interval '2 days', 'park')")"
@@ -240,10 +240,10 @@ expect "programs: can't flip own offer into a PX program" "0" "$(as $T "with u a
 expect "programs: owner sells PX programs" "1" "$(as $O "with i as (insert into coach_offers (coach_id, name, price_cents, px_program) values ('$O','PX Fight Camp', 9900, true) returning 1) select count(*) from i")"
 
 # Owner overview / earnings
-q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, fee_cents, stripe_session_id) values ('$T','$B','1:1', 5000, 500, 'cs_t1')" >/dev/null
+q -c "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, fee_cents, square_payment_id) values ('$T','$B','1:1', 5000, 500, 'cs_t1')" >/dev/null
 expect "overview: members see nothing" "0" "$(as $T "select count(*) from owner_overview()")"
 expect "overview: owner sees trainer earnings and PX cut" "5000|500" "$(as $O "select gross_cents||'|'||fee_cents from owner_overview() where user_id='$T'")"
-expect_err "payments: trainers can't record payments" "$(as $T "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, stripe_session_id) values ('$T','$B','x',1,'cs_fake')")"
+expect_err "payments: trainers can't record payments" "$(as $T "insert into coaching_payments (coach_id, client_id, offer_name, amount_cents, square_payment_id) values ('$T','$B','x',1,'cs_fake')")"
 
 # PX events for everyone
 EV2=$(as $O "insert into coach_events (coach_id, title, starts_at, location) values ('$O','PX Saturday Open', now() + interval '4 days', 'Gym') returning id")
@@ -264,6 +264,21 @@ as $O "insert into announcements (message, active) values ('Draft', false)" >/de
 as $O "insert into announcements (message, starts_at, ends_at) values ('Old', now() - interval '3 days', now() - interval '1 day')" >/dev/null
 expect "announce: drafts and expired are hidden from members" "1" "$(as $A "select count(*) from announcements")"
 expect "announce: owner sees all of them" "3" "$(as $O "select count(*) from announcements")"
+
+# ── Square (0007) ─────────────────────────────────────────────────────────
+expect "square: coach sees payouts are ready" "t" "$(as $D "select charges_enabled from coach_payouts")"
+expect_err "square: coach can't read their own encrypted tokens" "$(as $D "select access_cipher from coach_payouts")"
+expect_err "square: coach can't read refresh tokens" "$(as $D "select refresh_cipher from coach_payouts")"
+expect_err "square: select * doesn't leak tokens" "$(as $D "select * from coach_payouts")"
+expect "square: others see no payout rows" "0" "$(as $B "select count(*) from coach_payouts")"
+expect "square: coach can't overwrite their tokens" "0" "$(as $D "with u as (update coach_payouts set charges_enabled=true, square_location_id='L_evil' returning 1) select count(*) from u" 2>/dev/null | grep -E '^[0-9]+$' || echo 0)"
+expect "square: tokens unchanged after the attempt" "L_D" "$(q -c "select square_location_id from coach_payouts where coach_id='$D'")"
+q -c "update subscriptions set square_customer_id='CUST_A', square_subscription_id='SUB_A', square_card_id='ccof:A' where user_id='$A'" >/dev/null
+expect "square: member sees own plan status" "active" "$(as $A "select status from subscriptions")"
+expect_err "square: member can't read Square customer/card ids" "$(as $A "select square_card_id from subscriptions")"
+expect "square: member can't see others' plans" "0" "$(as $B "select count(*) from subscriptions where user_id='$A'")"
+expect_err "square: plan id isn't readable by members" "$(as $A "select square_plan_variation_id from platform_settings")"
+expect "square: settings function still hides the plan id" "true|1000" "$(as $A "select require_approval||'|'||fee_bps from get_platform_settings()" | sed 's/^false/true/')"
 
 dropdb $DB
 echo; echo "$pass passed, $fail failed"

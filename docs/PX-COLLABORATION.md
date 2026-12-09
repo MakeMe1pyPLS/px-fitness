@@ -21,7 +21,7 @@
 ## Not done yet (needs a backend)
 - Accounts and sync, so client requests and check-ins actually reach the coach across devices (Supabase migrations 0001–0003 are ready, including coach and inquiry tables with row-level security)
 - Notifications for new inquiries
-- Card payments (Stripe), today a manual log
+- Card payments (Square), today a manual log
 - Shared plans and community (PX previews) need accounts and moderation
 - Real testimonials, collected with consent
 - A privacy policy before launch

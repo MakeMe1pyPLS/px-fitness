@@ -555,20 +555,23 @@ export class Social {
     this.set({ offers: offers ?? [] });
   }
 
-  async connectPayouts(returnTo?: string): Promise<string> {
-    const r = (await this.cloud.callApi('/api/connect', { action: 'onboard', returnTo })) as { url: string };
+  /** Square sign-in page for connecting the coach's own Square account. */
+  async connectPayouts(): Promise<string> {
+    const r = (await this.cloud.callApi('/api/square-connect', { action: 'start' })) as { url: string };
     return r.url;
   }
 
   async payoutStatus() {
-    const r = (await this.cloud.callApi('/api/connect', { action: 'status' })) as { connected: boolean; chargesEnabled: boolean };
-    this.set({ payouts: r });
+    const r = (await this.cloud.callApi('/api/square-connect', { action: 'status' })) as { connected: boolean; chargesEnabled: boolean };
+    this.set({ payouts: { connected: r.connected, chargesEnabled: r.chargesEnabled } });
     return r;
   }
 
-  async payCoach(offerId: string, note?: string, returnTo?: string): Promise<string> {
-    const r = (await this.cloud.callApi('/api/coach-checkout', { offerId, note, returnTo })) as { url: string };
-    return r.url;
+  /** Pay a coach with a card token from Square's card form (made for that coach's location). */
+  async payCoach(offerId: string, sourceId: string, note?: string): Promise<{ amountCents: number; receiptUrl: string | null }> {
+    const r = (await this.cloud.callApi('/api/coach-pay', { offerId, sourceId, note })) as { amountCents: number; receiptUrl: string | null };
+    await this.load();
+    return r;
   }
 
   // ── challenges ──────────────────────────────────────────────────────────

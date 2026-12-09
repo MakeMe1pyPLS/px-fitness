@@ -478,12 +478,12 @@ function BecomeTrainer() {
   const app = st.trainerApp;
   const set = st.settings;
   if (app?.status === 'pending') {
-    return <div className="staff-badge" data-testid="trainer-pending"><b>Trainer application sent</b><p className="small muted" style={{ margin: 0 }}>PX Fitness will review it. Once approved you can connect Stripe, set your prices and take paid clients.</p></div>;
+    return <div className="staff-badge" data-testid="trainer-pending"><b>Trainer application sent</b><p className="small muted" style={{ margin: 0 }}>PX Fitness will review it. Once approved you can connect Square, set your prices and take paid clients.</p></div>;
   }
   return (
     <div className="stack" style={{ gap: 6 }} data-testid="become-trainer">
       <b className="small">Are you a personal trainer?</b>
-      <p className="small muted" style={{ margin: 0 }}>Coach clients through PX: see their workouts, leave notes and get paid in the app.{set && set.fee_bps > 0 ? ` PX keeps ${pct(set.fee_bps)} of each payment; Stripe’s card fee also applies.` : ' Stripe’s card fee applies to each payment.'}{app?.status === 'rejected' ? ' Your last application wasn’t approved; you can apply again.' : ''}</p>
+      <p className="small muted" style={{ margin: 0 }}>Coach clients through PX: see their workouts, leave notes and get paid in the app.{set && set.fee_bps > 0 ? ` PX keeps ${pct(set.fee_bps)} of each payment; Square’s card fee also applies.` : ' Square’s card fee applies to each payment.'}{app?.status === 'rejected' ? ' Your last application wasn’t approved; you can apply again.' : ''}</p>
       <button className="btn btn-outline" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)} data-testid="trainer-apply">Become a trainer</button>
       {open && (
         <Sheet title="Become a trainer" onClose={() => setOpen(false)}>
