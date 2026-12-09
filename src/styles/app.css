@@ -777,7 +777,7 @@ label.btn { cursor: pointer; }
 .role-owner { background: var(--ember); border-color: var(--ember); color: var(--on-ember); }
 .role-coach { border-color: var(--ember); color: var(--ink); }
 .owner-entry { display: flex; align-items: center; gap: 10px; width: 100%; border-color: var(--ember); cursor: pointer; color: inherit; font: inherit; }
-.owner-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.owner-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .owner-totals div { display: grid; gap: 2px; padding: 10px 6px; border-radius: var(--r-md); background: var(--raised); border: 1px solid var(--line); text-align: center; }
 .owner-totals b { font-size: var(--t-lg); }
 .owner-totals span { font-size: var(--t-xs); color: var(--ink-2); }

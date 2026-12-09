@@ -100,9 +100,9 @@ as $O "insert into social_profiles (user_id, display_name, friend_code) values (
 q -c "insert into staff (user_id, role) values ('$O','owner')" >/dev/null
 expect "roles: owner bootstrapped from SQL" "owner" "$(as $O "select my_role()")"
 expect "roles: owner's profile shows as coach" "t" "$(q -c "select is_coach from social_profiles where user_id='$O'")"
-expect "roles: a member can't add coaches" "not_owner" "$(as $B "select add_coach('DDDD5555')->>'reason'")"
-expect "roles: owner adds a coach by code" "true" "$(as $O "select add_coach('dddd5555')->>'ok'")"
-expect "roles: adding twice is refused" "already" "$(as $O "select add_coach('DDDD5555')->>'reason'")"
+expect "roles: a member can't add coaches" "closed" "$(as $B "select add_coach('DDDD5555')->>'reason'")"
+expect "roles: PX Fitness is the only coach (even the owner can't add coaches)" "closed" "$(as $O "select add_coach('dddd5555')->>'reason'")"
+q -c "insert into staff (user_id, role, added_by) values ('$D','coach','$O')" >/dev/null  # a legacy coach row, to keep testing the coach/client rules
 expect "roles: new coach's profile flips on" "t" "$(q -c "select is_coach from social_profiles where user_id='$D'")"
 expect "roles: coach sees own role" "coach" "$(as $D "select my_role()")"
 expect "roles: members see the coach list" "2" "$(as $B "select count(*) from public_coaches()")"
@@ -202,36 +202,16 @@ expect "roles: owner can't be removed this way" "f" "$(as $O "select remove_coac
 # ── trainers sign up, owner-only tools (0006) ──────────────────────────────
 T=ffffffff-0000-0000-0000-000000000006
 q -c "insert into auth.users values ('$T','t@x')" >/dev/null
-expect "trainer: needs a profile first" "no_profile" "$(as $T "select apply_as_trainer('bio','','')->>'reason'")"
 as $T "insert into social_profiles (user_id, display_name, friend_code) values ('$T','Tia','TTTT6666')" >/dev/null
-expect "settings: approval is on by default" "true|0" "$(as $T "select require_approval||'|'||fee_bps from get_platform_settings()")"
-expect "settings: members can't change them" "f" "$(as $T "select set_platform_settings(false, 2500)")"
-expect "settings: unchanged after the attempt" "true|0" "$(as $T "select require_approval||'|'||fee_bps from get_platform_settings()")"
-expect_err "settings: can't read the table directly" "$(as $T "select * from platform_settings")"
-expect_err "anon: can't read settings" "$(as anon "select * from get_platform_settings()")"
-expect "trainer: applies, waits for approval" "pending" "$(as $T "select apply_as_trainer('Strength coach','strength, boxing','NASM')->>'status'")"
-expect "trainer: pending isn't a coach yet" "f" "$(q -c "select is_coach from social_profiles where user_id='$T'")"
-expect_err "trainer: can't approve themselves (table)" "$(as $T "update trainer_applications set status='approved' where user_id='$T'")"
-expect "trainer: can't approve themselves (function)" "f" "$(as $T "select decide_trainer('$T', true)")"
+expect "trainer sign-up is closed" "closed" "$(as $T "select apply_as_trainer('Strength coach','strength','NASM')->>'reason'")"
+expect "trainer: still not a coach" "f" "$(q -c "select is_coach from social_profiles where user_id='$T'")"
+expect "trainer: owner can't approve anyone" "f" "$(as $O "select decide_trainer('$T', true)")"
 expect_err "trainer: can't add themselves to staff" "$(as $T "insert into staff (user_id, role) values ('$T','trainer')")"
-expect "trainer: sees own application" "pending" "$(as $T "select status from trainer_applications")"
-expect "applications: others can't see them" "0" "$(as $C "select count(*) from trainer_applications")"
-expect "applications: members get none from the list" "0" "$(as $C "select count(*) from list_trainer_applications()")"
-expect "applications: owner sees the queue" "Tia|NASM" "$(as $O "select display_name||'|'||certifications from list_trainer_applications()")"
-expect "owner: approves the trainer" "t" "$(as $O "select decide_trainer('$T', true)")"
-expect "trainer: now a coach (can take clients)" "t" "$(q -c "select is_coach from social_profiles where user_id='$T'")"
-expect "trainer: role is trainer, not PX coach" "trainer" "$(q -c "select role from staff where user_id='$T'")"
-expect "trainer: listed after the owner" "owner" "$(as $C "select role from public_coaches() limit 1")"
-expect "trainer: applying again is refused" "already_staff" "$(as $T "select apply_as_trainer('x','','')->>'reason'")"
-expect "settings: owner turns approval off and sets a 10% cut" "t" "$(as $O "select set_platform_settings(false, 1000)")"
-expect_err "settings: cut is capped at 30%" "$(as $O "select set_platform_settings(false, 5000)")"
-expect "trainer: instant when approval is off" "approved" "$(as $C "select apply_as_trainer('','','')->>'status'")"
-expect "trainer: instant trainer is a coach" "t" "$(q -c "select is_coach from social_profiles where user_id='$C'")"
-expect "owner: removes a trainer" "t" "$(as $O "select remove_coach('$C')")"
-expect "owner: removed trainer is no longer a coach" "f" "$(q -c "select is_coach from social_profiles where user_id='$C'")"
-expect "owner: can't remove themselves" "f" "$(as $O "select remove_coach('$O')")"
+expect "settings: members can't change them" "f" "$(as $T "select set_platform_settings(false, 2500)")"
+expect "settings: no PX cut" "0" "$(as $T "select fee_bps from get_platform_settings()")"
+expect_err "settings: can't read the table directly" "$(as $T "select * from platform_settings")"
 expect "owner: is_owner true only for owner" "t|f|f" "$(as $O "select is_owner()")|$(as $T "select is_owner()")|$(as anon "select is_owner()")"
-
+q -c "insert into staff (user_id, role) values ('$T','trainer')" >/dev/null  # legacy trainer row, to keep testing offer rules
 # Official PX programs
 expect_err "programs: trainers can't sell PX programs" "$(as $T "insert into coach_offers (coach_id, name, price_cents, px_program) values ('$T','PX Fight Camp', 9900, true)")"
 OF=$(as $T "insert into coach_offers (coach_id, name, price_cents) values ('$T','1:1 session', 5000) returning id")
@@ -278,7 +258,12 @@ expect "square: member sees own plan status" "active" "$(as $A "select status fr
 expect_err "square: member can't read Square customer/card ids" "$(as $A "select square_card_id from subscriptions")"
 expect "square: member can't see others' plans" "0" "$(as $B "select count(*) from subscriptions where user_id='$A'")"
 expect_err "square: plan id isn't readable by members" "$(as $A "select square_plan_variation_id from platform_settings")"
-expect "square: settings function still hides the plan id" "true|1000" "$(as $A "select require_approval||'|'||fee_bps from get_platform_settings()" | sed 's/^false/true/')"
+expect "square: settings function still hides the plan id" "true|0" "$(as $A "select require_approval||'|'||fee_bps from get_platform_settings()" | sed 's/^false/true/')"
+
+# ── owner-only business view (0008) ───────────────────────────────────────
+expect "stats: members get nothing" "0" "$(as $B "select count(*) from owner_stats()")"
+expect "stats: signed-out can't call it" "ERR" "$(as anon "select * from owner_stats()" >/dev/null 2>&1 && echo OK || echo ERR)"
+expect "stats: owner sees members and PX Plus count" "t|t" "$(as $O "select (members >= 3)::text||'|'||(plus_members >= 1)::text from owner_stats()" | sed 's/true/t/g')"
 
 dropdb $DB
 echo; echo "$pass passed, $fail failed"

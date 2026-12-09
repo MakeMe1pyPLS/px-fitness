@@ -17,8 +17,7 @@
 | Sign in, backup, plan status | `src/lib/cloud.ts` (browser → Supabase, row-level security) | No (anon key is public) |
 | Card form | `src/components/SquareCard.tsx` + `api/square-config.ts` | No (app ID + location ID are public) |
 | PX Plus subscribe / change card / cancel | `api/plus.ts` | Square access token + Supabase service role |
-| Trainers connect Square (sign-in) | `api/square-connect.ts`, `api/square-oauth.ts` | Square app secret; trainer tokens stored AES-encrypted |
-| Clients pay a coach/trainer | `api/coach-pay.ts` | Trainer's own Square token (server only) |
+| Clients pay PX Fitness for coaching | `api/coach-pay.ts` | Square access token (server only) |
 | Keep everything in sync | `api/square-webhook.ts` (signature-checked) | Webhook signature key |
 | AI coach / food photo | `api/checkin.ts`, `api/food-photo.ts` | Anthropic key |
 | Database | `supabase/migrations/0001`–`0007` | — |
@@ -31,16 +30,13 @@ the app runs fully on-device.
    login. Create an application named "PX-Fitness".
 2. **Start in Sandbox** (test mode). In the app's *Credentials* page (Sandbox tab) copy the
    Application ID and Access token. Find the Location ID under *Locations*.
-3. **OAuth** (so trainers can connect their own Square): *OAuth* page → Redirect URL =
-   `https://<site>/api/square-oauth`. Copy the Application secret.
 4. **Webhooks:** *Webhooks* → Add subscription → URL `https://<site>/api/square-webhook`, events:
    `subscription.created`, `subscription.updated`, `invoice.payment_made`,
-   `invoice.scheduled_charge_failed`, `refund.created`, `refund.updated`,
-   `oauth.authorization.revoked`. Copy its Signature key.
+   `invoice.scheduled_charge_failed`, `refund.created`, `refund.updated`. Copy its Signature key.
 5. **Vercel env vars** (Project → Settings → Environment Variables), added by the owner:
    - `SQUARE_ENVIRONMENT` = `sandbox` (later `production`)
    - `SQUARE_APPLICATION_ID`, `SQUARE_LOCATION_ID` (public)
-   - Secret: `SQUARE_ACCESS_TOKEN`, `SQUARE_APPLICATION_SECRET`, `SQUARE_WEBHOOK_SIGNATURE_KEY`
+   - Secret: `SQUARE_ACCESS_TOKEN`, `SQUARE_WEBHOOK_SIGNATURE_KEY`
    - Optional: `SQUARE_WEBHOOK_URL` (only if the site URL differs), `PX_PRICE_CENTS` (default 2500)
    - Also: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PX_SUPABASE_URL`,
      `PX_SUPABASE_ANON_KEY`, `ANTHROPIC_API_KEY`
@@ -48,20 +44,15 @@ the app runs fully on-device.
    any CVV, ZIP `94103`. The PX Plus plan is created in Square's catalog automatically on the
    first subscription. (To change the price later: update `PX_PRICE_CENTS` and clear
    `platform_settings.square_plan_variation_id` so a new plan is made; existing members keep theirs.)
-7. **PX's cut from trainers:** only if the owner turns it on. Square must allow PX's app to
-   collect application fees (the `PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS` permission, requested
-   automatically when trainers connect). Ask Square developer support to confirm it's enabled
-   before setting a cut above 0%.
-8. **Going live:** switch `SQUARE_ENVIRONMENT` to `production` and replace the IDs, token, secret
+7. **Going live:** switch `SQUARE_ENVIRONMENT` to `production` and replace the IDs, token, secret
    and webhook key with the *Production* ones (webhook subscription created again in Production).
-   Trainers connected in sandbox must reconnect.
 
 ## Tested
 - Unit: Square webhook signature (valid/tampered/wrong URL/wrong key/unset), subscription
-  status mapping, OAuth state signing/expiry, token encryption (tamper + key change), card
-  error wording, PX cut math, coach payment recording (only COMPLETED payments), redirect safety.
-- Database: 186 security checks, incl. trainers can't read their own encrypted tokens, members
-  can't read Square customer/card IDs, nobody but the server marks payments or plans.
+  status mapping, card error wording, coaching payment recording (only COMPLETED payments),
+  redirect safety.
+- Database: 168 security checks, incl. nobody can become a coach, members can't read Square
+  customer/card IDs, nobody but the server marks payments or plans.
 - Browser suites updated for Square (sample card form); not yet run against real Square.
 
 # Friends tab
@@ -113,11 +104,9 @@ browser steps (19 total). Not yet run against the real Supabase project.
 
 Rules in `supabase/migrations/0004_payments_events.sql`.
 
-- **Coaching payments (Square, on the coach's own account):** the coach taps "Connect Square" and
-  signs in on Square's page (OAuth). Clients connected to that coach see the coach's prices and pay
-  with Square's card form; the charge is made on the coach's Square account. Money lands with the
-  coach, Square's fee comes from the coach's side, plus PX's cut for independent trainers if the
-  owner set one. Only the server records payments, and only after Square completes them.
+- **Coaching payments (Square):** clients connected to PX Fitness see its prices and pay with
+  Square's card form; the money goes to PX Fitness's Square account. Only the server records
+  payments, and only after Square completes them.
 - **PX Saturdays:** coaches post free sessions (time, place, spots). Friends and clients see them
   in Friends; anyone with the share link can sign up, even without adding friends. Capacity is
   enforced in the database. The coach sees who's coming.
@@ -152,3 +141,11 @@ Coach status isn't a switch members can flip. `supabase/migrations/0005_staff_ro
   *Official PX program* offers, PX events shown to every member (`px_events`), and announcements:
   a marquee banner on every screen or a Home card, visible signed in or not.
 - **Bootstrap the owner** once, after he signs up: `insert into public.staff (user_id, role) values ('<id>', 'owner');`
+
+## PX Fitness is the only coach (0008)
+Trainer sign-up and adding other coaches are switched off in the database (`add_coach`,
+`apply_as_trainer` and `decide_trainer` always refuse). All coaching payments go to PX Fitness's
+own Square account; there is no platform cut. The Owner dashboard shows PX Plus members, PX Plus
+revenue per month (members × price, before Square's fees), coaching clients, coaching income
+(30 days and all time) and the announcements tools. The 0006 trainer sections above are kept for
+history only.

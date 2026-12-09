@@ -546,11 +546,9 @@ await step('coming up: Bri adds a fight tomorrow; Today tapers; coach sees it', 
   await alex.keyboard.press('Escape');
 });
 
-await step('payments: Alex connects Square and sets a price; Bri pays; both see it', async () => {
+await step('payments: Alex sets a price; Bri pays by card through Square; both see it', async () => {
   page = alex;
-  await alex.getByTestId('connect-square').click();
-  await toast(alex, /Square is connected/);
-  assert.ok(!alex.url().includes('payouts='), 'return flag cleared');
+  await alex.getByTestId('coach-payments').getByText(/through Square/).waitFor();
   await alex.getByTestId('add-offer').click();
   await alex.getByTestId('of-price').fill('80');
   await alex.getByTestId('of-save').click();

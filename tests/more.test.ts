@@ -6,7 +6,6 @@ import { buildCoachShare, buildSnapshot, buildFeed, eventsOn, money, type CoachE
 import { nextStep } from '../src/lib/checkinBot';
 import { emptyData, migrate, Store } from '../src/lib/store';
 import { paymentRow } from '../api/coach-pay';
-import { feeFor } from '../api/_square';
 
 const T = '2026-11-11'; // a Wednesday
 const ev = (o: Partial<UpcomingEvent>): UpcomingEvent => ({ id: 'e', kind: 'competition', label: '', date: T, createdAt: '', ...o });
@@ -114,20 +113,10 @@ test('events on a day, and money formatting', () => {
   assert.equal(money(2550), '$25.50');
 });
 
-test('coach payments are recorded only when Square completes them', () => {
-  const a = { coachId: 'coach-1', clientId: 'client-1', offerName: 'Single session', feeCents: 0, note: 'Sat mornings' };
+test('coaching payments are recorded only when Square completes them', () => {
+  const a = { coachId: 'owner-1', clientId: 'client-1', offerName: 'Single session', note: 'Sat mornings' };
   const row = paymentRow({ id: 'PAY_1', status: 'COMPLETED', amount_money: { amount: 8000 } }, a)!;
-  assert.deepEqual([row.coach_id, row.client_id, row.amount_cents, row.square_payment_id, row.note, row.fee_cents], ['coach-1', 'client-1', 8000, 'PAY_1', 'Sat mornings', 0]);
+  assert.deepEqual([row.coach_id, row.client_id, row.amount_cents, row.square_payment_id, row.note, row.fee_cents], ['owner-1', 'client-1', 8000, 'PAY_1', 'Sat mornings', 0]);
   assert.equal(paymentRow({ id: 'PAY_2', status: 'FAILED', amount_money: { amount: 8000 } }, a), null, 'failed payments are never recorded');
   assert.equal(paymentRow({ id: 'PAY_3', status: 'APPROVED', amount_money: { amount: 8000 } }, a), null, 'not captured yet');
-  assert.equal(paymentRow({ id: 'PAY_4', status: 'COMPLETED', amount_money: { amount: 8000 } }, { ...a, feeCents: 800 })!.fee_cents, 800);
-  assert.equal(paymentRow({ id: 'PAY_5', status: 'COMPLETED', amount_money: { amount: 500 } }, { ...a, feeCents: 99999 })!.fee_cents, 500, 'never more than the payment');
-});
-
-test('PX cut: basis points, capped at 30%, trainer always keeps something', () => {
-  assert.equal(feeFor(5000, 1000), 500);
-  assert.equal(feeFor(5000, 0), 0);
-  assert.equal(feeFor(5000, 9999), 1500, 'capped at 30%');
-  assert.equal(feeFor(1999, 1000), 200, 'rounded to the cent');
-  assert.equal(feeFor(60, 3000), 10, 'trainer keeps at least 50 cents');
 });

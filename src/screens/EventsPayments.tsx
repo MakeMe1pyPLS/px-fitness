@@ -1,7 +1,7 @@
 // PX Saturdays (coach events with RSVPs) and in-app coaching payments (Square).
 import React, { useEffect, useState } from 'react';
-import { ConfirmDialog, Sheet, Switch, social, useCloud, useData, useSocial, useToast } from '../components/core';
-import { eventsOn, money, pct, type CoachEvent, type CoachOffer } from '../lib/social';
+import { ConfirmDialog, Sheet, social, useCloud, useData, useSocial, useToast } from '../components/core';
+import { eventsOn, money, type CoachEvent, type CoachOffer } from '../lib/social';
 import { SquareCard } from '../components/SquareCard';
 import { addDays, toDateKey } from '../lib/dates';
 
@@ -166,19 +166,10 @@ export function CoachPayments() {
   const received = s.payments.filter((p) => p.coach_id === me.user_id);
   const monthStart = toDateKey(new Date()).slice(0, 8) + '01';
   const monthTotal = received.filter((p) => p.status === 'paid' && toDateKey(new Date(p.created_at)) >= monthStart).reduce((n, p) => n + p.amount_cents, 0);
-  const connect = async () => { setBusy(true); try { location.assign(await social.connectPayouts()); } catch (e) { toast(errMsg(e)); setBusy(false); } };
-  const ready = !!s.payouts?.chargesEnabled;
-  // PX's cut applies to independent trainers only (the server enforces the same rule).
-  const cut = s.role === 'trainer' ? s.settings?.fee_bps ?? 0 : 0;
   return (
     <section className="card stack" data-testid="coach-payments">
       <h2 className="eyebrow">Get paid in the app</h2>
-      {!ready ? (
-        <>
-          <p className="small muted">{s.payouts?.connected ? 'Your Square account can’t take card payments yet. Finish setting it up in Square (bank account and identity), then check again.' : `Connect your own Square account (free to create). Clients pay you directly; Square’s card fee comes out of each payment${cut ? ` and PX-Fitness keeps ${pct(cut)}` : ' and PX-Fitness takes nothing'}. You sign in on Square’s page; PX never sees your password.`}</p>
-          <div className="row"><button className="btn btn-primary grow" disabled={busy} onClick={connect} data-testid="connect-square">{s.payouts?.connected ? 'Reconnect Square' : 'Connect Square'}</button>{s.payouts?.connected && <button className="btn btn-ghost" onClick={() => social.payoutStatus().then((r) => toast(r.chargesEnabled ? 'Payments are ready' : 'Square still isn’t ready to take cards')).catch((e) => toast(errMsg(e)))}>Check again</button>}</div>
-        </>
-      ) : <p className="small"><b className="going">Ready to take payments.</b> Money goes straight to your Square account{cut ? `, minus PX’s ${pct(cut)}` : ''}.</p>}
+      <p className="small">Clients connected to you pay by card in the app, through Square. The money goes straight to PX Fitness’s Square account; Square’s card fee comes out of each payment.</p>
 
       <b className="small">What clients can pay for</b>
       {myOffers.length === 0 && <p className="small muted">Add your session prices. Clients connected to you will see them.</p>}
@@ -205,13 +196,12 @@ function AddOfferSheet({ onClose, owner }: { onClose: () => void; owner: boolean
   const [err, setErr] = useState<string | null>(null);
   return (
     <Sheet title="Add a price" onClose={onClose}>
-      <form className="stack" onSubmit={async (e) => { e.preventDefault(); setErr(null); try { await social.addOffer({ name: f.name, priceCents: Math.round(Number(f.price) * 100), sessions: f.sessions, pxProgram: owner && f.px }); toast('Price added'); onClose(); } catch (e2) { setErr(errMsg(e2)); } }}>
+      <form className="stack" onSubmit={async (e) => { e.preventDefault(); setErr(null); try { await social.addOffer({ name: f.name, priceCents: Math.round(Number(f.price) * 100), sessions: f.sessions, pxProgram: false }); toast('Price added'); onClose(); } catch (e2) { setErr(errMsg(e2)); } }}>
         <div className="field"><label className="label" htmlFor="of-n">Name</label><input id="of-n" className="input" maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="of-name" /></div>
         <div className="row">
           <div className="field grow"><label className="label" htmlFor="of-p">Price ($)</label><input id="of-p" className="input" type="number" inputMode="decimal" min={5} max={1000} step="1" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} data-testid="of-price" /></div>
           <div className="field grow"><label className="label" htmlFor="of-s">Sessions</label><input id="of-s" className="input" type="number" inputMode="numeric" min={1} max={50} value={f.sessions} onChange={(e) => setF({ ...f, sessions: Number(e.target.value) })} /></div>
         </div>
-        {owner && <div className="setting-row"><div><b>Official PX program</b><p className="small muted">Marks it as an official PX Fitness program (Fight Camp, PX calisthenics…). Only you can sell these; trainers can’t.</p></div><Switch label="Official PX program" checked={f.px} onChange={(v) => setF({ ...f, px: v })} /></div>}
         {err && <p className="form-error" role="alert">{err}</p>}
         <button className="btn btn-primary btn-block" data-testid="of-save">Save</button>
       </form>
@@ -253,20 +243,4 @@ function PaySheet({ offer, coachName, onClose, onError }: { offer: CoachOffer; c
       </div>
     </Sheet>
   );
-}
-
-/** After Square sign-in sends a coach back (?payouts=done|refresh|cancel|error). */
-export function usePaymentReturn() {
-  const toast = useToast();
-  const c = useCloud();
-  useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    const po = q.get('payouts');
-    if (!po) return;
-    q.delete('payouts');
-    history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
-    if (po === 'cancel') { toast('Square wasn’t connected.'); return; }
-    if (po === 'error') { toast('Square couldn’t be connected. Try again.'); return; }
-    if (c.session) social.payoutStatus().then((r) => toast(r.chargesEnabled ? 'Square is connected. Clients can pay you now.' : 'Square is connected, but your account can’t take cards yet. Finish setup in Square.')).catch(() => undefined);
-  }, [toast, c.session]);
 }

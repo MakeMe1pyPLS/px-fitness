@@ -7,7 +7,7 @@ import { formatShortDate, toDateKey } from '../lib/dates';
 import { SlidingPicker } from '../components/motion';
 import type { ProgressPhoto } from '../lib/types';
 import { Challenges, ClientRequests, CoachSection, CombatCard, ExtraRequests, SizeMatchBadge, TrainTogether } from './FriendsExtras';
-import { CoachPayments, EventFromLink, EventsSection, usePaymentReturn } from './EventsPayments';
+import { CoachPayments, EventFromLink, EventsSection } from './EventsPayments';
 
 type FTab = 'feed' | 'plans' | 'people' | 'coach';
 const TAB_KEY = 'px:ftab';
@@ -124,7 +124,7 @@ function FriendsSetup() {
 // ── main ────────────────────────────────────────────────────────────────────
 function FriendsHome({ go }: { go: (r: Route) => void }) {
   const s = useSocial();
-  usePaymentReturn();
+
   const toast = useToast();
   const me = s.me!;
   const myId = me.user_id;

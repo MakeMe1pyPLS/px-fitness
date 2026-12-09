@@ -131,19 +131,13 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
   }
   // ── trainers, owner tools, announcements (0006) ──
   db.settings ??= { require_approval: true, fee_bps: 0 };
-  db.apps ??= db.role === 'owner' ? [{ user_id: P.maya, status: 'pending', bio: 'Sample applicant: 4 years coaching group HIIT.', specialties: 'HIIT, mobility', certifications: 'ACE-CPT (sample)', created_at: at(-1, 10) }] : [];
+  db.apps ??= [];
   db.announcements ??= [{ id: uuid(), message: 'Sample announcement: PX Saturday at the park, 9 AM. All levels welcome!', link_url: '#friends', style: 'marquee', active: true, starts_at: at(-1, 8), ends_at: null, created_at: at(-1, 8) }];
   const isOwner = db.role === 'owner';
   if (p === '/rest/v1/rpc/get_platform_settings') return json(200, [db.settings]);
   if (p === '/rest/v1/rpc/set_platform_settings') { if (!isOwner) return json(200, false); db.settings = { require_approval: !!body.approval, fee_bps: Math.max(0, Math.min(3000, Number(body.bps) || 0)) }; save(); return json(200, true); }
   if (p === '/rest/v1/trainer_applications') return json(200, db.apps.filter((a) => a.user_id === ME).map((a) => ({ status: a.status })));
-  if (p === '/rest/v1/rpc/apply_as_trainer') {
-    if (db.role) return json(200, { ok: false, reason: 'already_staff' });
-    const auto = !db.settings.require_approval;
-    db.apps = db.apps.filter((a) => a.user_id !== ME).concat({ user_id: ME, status: auto ? 'approved' : 'pending', ...body, created_at: new Date().toISOString() });
-    if (auto) { db.role = 'trainer'; db.staff.push({ user_id: ME, role: 'trainer', created_at: new Date().toISOString() }); const me = prof(ME); if (me) me.is_coach = true; }
-    save(); return json(200, { ok: true, status: auto ? 'approved' : 'pending' });
-  }
+  if (p === '/rest/v1/rpc/apply_as_trainer') { return json(200, { ok: false, reason: 'closed' }); }
   if (p === '/rest/v1/rpc/list_trainer_applications') return json(200, isOwner ? db.apps.filter((a) => a.status === 'pending').map((a) => ({ ...a, display_name: prof(a.user_id)?.display_name ?? null })) : []);
   if (p === '/rest/v1/rpc/decide_trainer') {
     const a = isOwner ? db.apps.find((x) => x.user_id === body.u && x.status === 'pending') : null;
@@ -152,10 +146,13 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
     if (body.approve) { db.staff.push({ user_id: a.user_id, role: 'trainer', created_at: new Date().toISOString() }); const pr = prof(a.user_id); if (pr) pr.is_coach = true; }
     save(); return json(200, true);
   }
-  if (p === '/rest/v1/rpc/owner_overview') return json(200, isOwner ? db.staff.map((x) => {
-    const pays = db.payments.filter((y) => y.coach_id === x.user_id && y.status !== 'refunded');
-    return { user_id: x.user_id, display_name: prof(x.user_id)?.display_name ?? null, role: x.role, clients: db.coach.filter((l) => l.coach_id === x.user_id && l.status === 'accepted').length, payments: pays.length, gross_cents: pays.reduce((n, y) => n + y.amount_cents, 0), fee_cents: pays.reduce((n, y) => n + (y.fee_cents ?? 0), 0), gross_30d_cents: pays.reduce((n, y) => n + y.amount_cents, 0), payouts_ready: x.user_id !== ME || db.payouts.some((y) => y.coach_id === ME && y.charges_enabled) };
-  }) : []);
+  if (p === '/rest/v1/rpc/owner_stats') {
+    if (!isOwner) return json(200, []);
+    const mine = db.payments.filter((y) => y.coach_id === ME && y.status !== 'refunded');
+    const recent = mine.filter((y) => y.created_at > new Date(Date.now() - 30 * 864e5).toISOString());
+    return json(200, [{ members: db.profiles.length, clients: db.coach.filter((l) => l.coach_id === ME && l.status === 'accepted').length, plus_members: db.subs.filter((x) => x.status === 'active').length, plus_ending: 0,
+      coaching_cents: mine.reduce((n, y) => n + y.amount_cents, 0), coaching_30d_cents: recent.reduce((n, y) => n + y.amount_cents, 0), payments_30d: recent.length }]);
+  }
   if (p === '/rest/v1/rpc/px_events') return json(200, db.events.filter((e) => !e.cancelled && db.staff.some((x) => x.user_id === e.coach_id && x.role !== 'trainer')).map(eventView));
   if (p === '/rest/v1/announcements') {
     const now = new Date().toISOString();
@@ -264,16 +261,10 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
     if (body?.action === 'card') return json(200, { ok: true });
     if (body?.action === 'cancel') { const s0 = db.subs[0]; if (s0) s0.cancel_at_period_end = true; save(); return json(200, { status: 'active', cancelAtPeriodEnd: true, endsOn: s0?.current_period_end ?? null }); }
   }
-  if (p === '/api/square-connect') {
-    if (body?.action === 'status') { const x = db.payouts.find((y) => y.coach_id === ME); return json(200, { connected: !!x, chargesEnabled: !!x?.charges_enabled }); }
-    if (!db.payouts.some((y) => y.coach_id === ME)) db.payouts.push({ coach_id: ME, square_merchant_id: 'M_demo_me', charges_enabled: true });
-    save(); return json(200, { url: `${back}?payouts=done#friends` });
-  }
   if (p === '/api/coach-pay') {
     const o = db.offers.find((x) => x.id === body.offerId);
     if (!o) return json(404, { error: 'That option isn’t available anymore.' });
-    const fee = db.staff.some((x) => x.user_id === o.coach_id && x.role === 'trainer') ? Math.round((o.price_cents * (db.settings?.fee_bps ?? 0)) / 10000) : 0;
-    db.payments.unshift({ id: uuid(), coach_id: o.coach_id, client_id: ME, offer_name: o.name, amount_cents: o.price_cents, fee_cents: fee, currency: 'usd', status: 'paid', note: body.note || null, created_at: new Date().toISOString() });
+    db.payments.unshift({ id: uuid(), coach_id: o.coach_id, client_id: ME, offer_name: o.name, amount_cents: o.price_cents, fee_cents: 0, currency: 'usd', status: 'paid', note: body.note || null, created_at: new Date().toISOString() });
     save(); return json(200, { ok: true, amountCents: o.price_cents, receiptUrl: null });
   }
   if (p === '/api/food-photo') return json(200, { demo: true, not_food: false, meal_name: 'Sample: chicken, rice & broccoli', caveat: 'Demo sample, not from your photo.', items: [

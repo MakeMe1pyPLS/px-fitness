@@ -2,9 +2,7 @@
 // Square Developer app → Webhooks → Add subscription:
 //   URL:    https://<your-site>/api/square-webhook   (must match SQUARE_WEBHOOK_URL exactly, if set)
 //   Events: subscription.created, subscription.updated, invoice.payment_made,
-//           invoice.scheduled_charge_failed, refund.created, refund.updated,
-//           oauth.authorization.revoked
-// One subscription covers PX Fitness's own account and every trainer who connected Square.
+//           invoice.scheduled_charge_failed, refund.created, refund.updated
 import { adminRest, env, fail, json } from './_shared';
 import { planStatus, verifySquareSignature } from './_square';
 
@@ -54,12 +52,6 @@ export async function handle(evt: Evt) {
       const r = o.refund ?? {};
       if (r.status !== 'COMPLETED' || !r.payment_id) return;
       await adminRest(`/coaching_payments?square_payment_id=eq.${enc(String(r.payment_id))}`, { method: 'PATCH', body: JSON.stringify({ status: 'refunded' }) });
-      return;
-    }
-    case 'oauth.authorization.revoked': {
-      // A trainer disconnected PX-Fitness from their Square account.
-      if (!evt.merchant_id) return;
-      await adminRest(`/coach_payouts?square_merchant_id=eq.${enc(evt.merchant_id)}`, { method: 'PATCH', body: JSON.stringify({ charges_enabled: false, access_cipher: null, refresh_cipher: null, updated_at: now() }) });
       return;
     }
   }

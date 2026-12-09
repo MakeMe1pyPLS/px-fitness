@@ -258,7 +258,7 @@ export function CoachSection() {
 
       {s.role && (
         <div className="staff-badge" data-testid="staff-badge">
-          <b><span className={`role-badge role-${s.role}`}>{ROLE_BADGE[s.role]}</span> {s.role === 'owner' ? 'You run PX Fitness' : s.role === 'coach' ? 'You’re on the PX coaching team' : 'You’re a trainer on PX'}</b>
+          <b><span className={`role-badge role-${s.role}`}>{ROLE_BADGE[s.role]}</span> {s.role === 'owner' ? 'You run PX Fitness' : 'You coach on PX'}</b>
           <p className="small muted" style={{ margin: 0 }}>Members find you in the coach list, or connect with your code <b className="tnum">{formatCode(me.friend_code ?? '')}</b>.</p>
         </div>
       )}
@@ -269,8 +269,7 @@ export function CoachSection() {
           {clients.map((l) => <button key={l.other_id} className="friend-row friend-btn" onClick={() => setOpen(l)} data-testid="client"><b className="grow" style={{ textAlign: 'left' }}>{l.display_name}</b><span className="small muted">{l.client_shared.recent?.[0] ? `Last: ${formatShortDate(l.client_shared.recent[0].date)}` : 'No workouts yet'}</span></button>)}
         </div>
       )}
-      {!s.role && <BecomeTrainer />}
-      {s.role === 'owner' && <TeamCard />}
+
       {connect && <ConnectCoachSheet onClose={() => setConnect(false)} />}
       {drop && <ConfirmDialog title={`Disconnect from ${drop.display_name ?? 'your coach'}?`} body="They’ll stop seeing your workouts and check-ins. Past payments and notes aren’t affected." confirmLabel="Disconnect" onCancel={() => setDrop(null)} onConfirm={() => { const l = drop; setDrop(null); social.endCoachLink(l.other_id, 'client').then(() => toast('Coach disconnected')).catch((e) => toast(errMsg(e))); }} />}
       {open && <ClientSheet link={s.coachLinks.find((x) => x.other_id === open.other_id && x.i_am === 'coach') ?? open} onClose={() => setOpen(null)} />}
@@ -317,35 +316,6 @@ function ConnectCoachSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** Owner only: who can coach under PX. The database checks it's really the owner. */
-function TeamCard() {
-  const st = useSocial();
-  const toast = useToast();
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [drop, setDrop] = useState<{ id: string; name: string } | null>(null);
-  const why: Record<string, string> = { not_found: 'No one has that code. Ask them for the code on their Friends tab.', already: 'They’re already on your team.', not_owner: 'Only the owner can add coaches.' };
-  return (
-    <div className="stack" style={{ gap: 8 }} data-testid="team">
-      <b className="small">PX team & trainers</b>
-      {st.staff.map((m) => (
-        <div key={m.user_id} className="friend-row" data-testid="team-member">
-          <span className="grow"><b>{m.display_name ?? 'Coach'}</b> <span className={`role-badge role-${m.role}`}>{ROLE_BADGE[m.role]}</span></span>
-          {m.role !== 'owner' && <button className="link-quiet small" onClick={() => setDrop({ id: m.user_id, name: m.display_name ?? 'this coach' })} data-testid="team-remove">Remove</button>}
-        </div>
-      ))}
-      <form className="row" style={{ gap: 8 }} onSubmit={async (e) => {
-        e.preventDefault(); setBusy(true);
-        try { const r = await social.addCoach(code); toast(r.ok ? `${r.name} is now a PX coach` : why[r.reason ?? ''] ?? 'Couldn’t add them'); if (r.ok) setCode(''); } catch (e2) { toast(errMsg(e2)); }
-        setBusy(false);
-      }}>
-        <input className="input code-input grow" placeholder="Their friend code" aria-label="New coach’s friend code" autoCapitalize="characters" value={code} onChange={(e) => { const n = normalizeCode(e.target.value); setCode(n.length > 4 ? `${n.slice(0, 4)}-${n.slice(4)}` : n); }} data-testid="team-code" />
-        <button className="btn btn-outline" disabled={busy || normalizeCode(code).length !== 8} data-testid="team-add">Add coach</button>
-      </form>
-      <p className="small muted" style={{ margin: 0 }}>Coaches you add join the PX team: they take clients, post sessions everyone sees, and get paid with no PX cut. Independent trainers apply on their own; review them in the Owner dashboard on Home.</p>
-      {drop && <ConfirmDialog title={`Remove ${drop.name} as a coach?`} body="They won’t be able to take new clients, post sessions or set prices. Their past payments and notes stay." confirmLabel="Remove" danger onCancel={() => setDrop(null)} onConfirm={() => { const d = drop; setDrop(null); social.removeCoach(d.id).then(() => toast('Coach removed')).catch((e) => toast(errMsg(e))); }} />}
-    </div>
-  );
-}
 
 function ClientSheet({ link, onClose }: { link: CoachLink; onClose: () => void }) {
   const s = useSocial();
@@ -465,42 +435,4 @@ export function SizeMatchBadge({ friendId }: { friendId: string }) {
   const me = s.me;
   if (!me?.share_combat) return null;
   return sizeMatches(me.shared?.combat, s.friends).includes(friendId) ? <span className="badge" data-testid="size-badge">Similar size</span> : null;
-}
-
-/** Anyone signed in can apply to be a trainer. The database decides if approval is needed. */
-function BecomeTrainer() {
-  const st = useSocial();
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ specialties: '', certifications: '', bio: '' });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const app = st.trainerApp;
-  const set = st.settings;
-  if (app?.status === 'pending') {
-    return <div className="staff-badge" data-testid="trainer-pending"><b>Trainer application sent</b><p className="small muted" style={{ margin: 0 }}>PX Fitness will review it. Once approved you can connect Square, set your prices and take paid clients.</p></div>;
-  }
-  return (
-    <div className="stack" style={{ gap: 6 }} data-testid="become-trainer">
-      <b className="small">Are you a personal trainer?</b>
-      <p className="small muted" style={{ margin: 0 }}>Coach clients through PX: see their workouts, leave notes and get paid in the app.{set && set.fee_bps > 0 ? ` PX keeps ${pct(set.fee_bps)} of each payment; Square’s card fee also applies.` : ' Square’s card fee applies to each payment.'}{app?.status === 'rejected' ? ' Your last application wasn’t approved; you can apply again.' : ''}</p>
-      <button className="btn btn-outline" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)} data-testid="trainer-apply">Become a trainer</button>
-      {open && (
-        <Sheet title="Become a trainer" onClose={() => setOpen(false)}>
-          <form className="stack" onSubmit={async (e) => {
-            e.preventDefault(); setErr(null); setBusy(true);
-            try { const r = await social.applyAsTrainer(f); toast(r === 'approved' ? 'You’re a trainer now. Set up payments below.' : 'Application sent to PX Fitness'); setOpen(false); } catch (e2) { setErr(errMsg(e2)); }
-            setBusy(false);
-          }}>
-            <div className="field"><label className="label" htmlFor="tr-s">What do you coach?</label><input id="tr-s" className="input" maxLength={120} value={f.specialties} onChange={(e) => setF({ ...f, specialties: e.target.value })} placeholder="Calisthenics, boxing, weight loss" data-testid="tr-specialties" /></div>
-            <div className="field"><label className="label" htmlFor="tr-c">Certifications <span className="muted">(optional)</span></label><input id="tr-c" className="input" maxLength={200} value={f.certifications} onChange={(e) => setF({ ...f, certifications: e.target.value })} placeholder="NASM-CPT, CPR/AED" data-testid="tr-certs" /></div>
-            <div className="field"><label className="label" htmlFor="tr-b">About you</label><textarea id="tr-b" className="input" rows={3} maxLength={500} value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} placeholder="Years coaching, who you work with, where you train" data-testid="tr-bio" /></div>
-            <p className="small muted">{set?.require_approval === false ? 'You can start right away.' : 'PX Fitness reviews new trainers before they can take paid clients.'}</p>
-            {err && <p className="form-error" role="alert">{err}</p>}
-            <button className="btn btn-primary btn-block" disabled={busy || !f.specialties.trim()} data-testid="tr-send">{busy ? 'Sending…' : set?.require_approval === false ? 'Start as a trainer' : 'Send application'}</button>
-          </form>
-        </Sheet>
-      )}
-    </div>
-  );
 }

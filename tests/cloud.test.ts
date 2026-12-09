@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { syncPlan, parseAuthHash, friendlyAuthError, decodeJwt, isActive } from '../src/lib/cloud';
 import { safeReturn } from '../api/_shared';
-import { hmacB64, planStatus, readState, seal, signState, unseal, verifySquareSignature, friendly } from '../api/_square';
+import { hmacB64, planStatus, verifySquareSignature, friendly } from '../api/_square';
 import { subUpdate } from '../api/square-webhook';
-import { authorizeUrl, SCOPES } from '../api/square-connect';
 
 const U = 'user-1';
 const remote = { updated_at: '2026-10-20T10:00:00Z' };
@@ -86,39 +85,6 @@ test('square subscription status → PX Plus access', () => {
   assert.deepEqual([cancelling.status, cancelling.cancel_at_period_end, cancelling.current_period_end], ['active', true, '2027-01-09']);
   const ended = subUpdate({ id: 'S1', status: 'CANCELED', canceled_date: '2027-01-09' });
   assert.deepEqual([ended.status, ended.cancel_at_period_end], ['canceled', false]);
-});
-
-test('square sign-in state: tied to the user, signed, and expires', async () => {
-  process.env.SQUARE_APPLICATION_SECRET = 'app-secret-test';
-  const t = 1_800_000_000_000;
-  const ID = '00000000-0000-4000-8000-0000000000aa';
-  const st = await signState(ID, t);
-  assert.equal(await readState(st, t + 60_000), ID);
-  assert.equal(await readState(st, t + 16 * 60_000), null, 'expired after 15 minutes');
-  assert.equal(await readState(st.replace(ID, '00000000-0000-4000-8000-000000000099'), t), null, 'someone else’s id');
-  assert.equal(await readState(st.slice(0, -2) + 'xx', t), null, 'bad signature');
-  assert.equal(await readState('', t), null);
-  process.env.SQUARE_APPLICATION_ID = 'sq0idp-test';
-  const url = new URL(authorizeUrl(st));
-  assert.equal(url.origin, 'https://connect.squareupsandbox.com', 'sandbox unless SQUARE_ENVIRONMENT=production');
-  assert.equal(url.searchParams.get('client_id'), 'sq0idp-test');
-  assert.equal(url.searchParams.get('scope'), SCOPES.join(' '));
-  assert.ok(SCOPES.includes('PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS'), 'needed for PX’s cut');
-  process.env.SQUARE_ENVIRONMENT = 'production';
-  assert.equal(new URL(authorizeUrl(st)).origin, 'https://connect.squareup.com');
-  delete process.env.SQUARE_ENVIRONMENT;
-});
-
-test('trainer tokens are encrypted at rest and tamper-evident', async () => {
-  process.env.SQUARE_APPLICATION_SECRET = 'app-secret-test';
-  const c = await seal('EAAA-secret-token');
-  assert.ok(c.startsWith('v1:') && !c.includes('EAAA'), 'not stored in plain text');
-  assert.notEqual(c, await seal('EAAA-secret-token'), 'random IV');
-  assert.equal(await unseal(c), 'EAAA-secret-token');
-  const parts = c.split(':'); const ct = parts[2]; parts[2] = (ct[0] === 'A' ? 'B' : 'A') + ct.slice(1);
-  await assert.rejects(unseal(parts.join(':')), 'tampered cipher fails');
-  process.env.SQUARE_APPLICATION_SECRET = 'rotated';
-  await assert.rejects(unseal(c), 'other key fails');
 });
 
 test('square card errors read like plain English', () => {
