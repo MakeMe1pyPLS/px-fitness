@@ -757,7 +757,7 @@ label.btn { cursor: pointer; }
 .scan-items li { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .scan-grams { width: 84px; min-height: 40px; }
 .conf-low { color: var(--ink-3); }
-.px-mark { display: block; flex: none; border-radius: 22.6%; filter: drop-shadow(0 4px 12px rgba(255, 90, 31, 0.25)); }
+.px-mark { display: block; flex: none; border-radius: 22.6%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
 /* Announcements: marquee banner + Home card */
 .marquee { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; background: #120b07; background: linear-gradient(90deg, #1a0d06, #2a1309 50%, #1a0d06); border-bottom: 1px solid var(--ember); color: var(--ink); overflow: hidden; }
 .marquee-tag { flex: none; font-weight: 900; font-size: 0.72rem; letter-spacing: 0.08em; color: var(--on-ember); background: var(--ember); border-radius: 6px; padding: 3px 6px; }
@@ -786,3 +786,7 @@ label.btn { cursor: pointer; }
 /* Square card form */
 .sq-card { min-height: 92px; }
 .sq-demo { display: grid; gap: 4px; padding: 14px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); }
+/* Idle screensaver */
+.saver { position: fixed; inset: 0; z-index: 200; background: #000; cursor: none; animation: fade 400ms both; }
+.saver canvas { position: absolute; inset: 0; display: block; }
+.saver-hint { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); text-align: center; color: rgba(255, 255, 255, 0.45); font-size: var(--t-xs); letter-spacing: 0.04em; }

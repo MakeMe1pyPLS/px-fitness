@@ -416,3 +416,25 @@ html[data-bg='canvas'] body::before, html[data-bg='canvas'] body::after { displa
 .kids-hint { text-align: center; font-size: 14px; font-weight: 700; opacity: 0.75; padding: 8px 12px 0; min-height: 26px; }
 .kids-bottom .grow { flex: 1; }
 .kids-tab[aria-selected='true'] .kids-emoji { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45)) drop-shadow(0 0 3px rgba(80, 40, 0, 0.5)); }
+
+/* ── Desktop (wide screens): sidebar nav, wider content; phones unchanged ── */
+.nav-brand { display: none; }
+@media (min-width: 1024px) {
+  :root { --side-w: 232px; }
+  .nav { top: 0; bottom: 0; right: auto; width: var(--side-w); border-top: 0; border-right: 1px solid var(--line); padding: 0; }
+  .nav-inner { max-width: none; height: 100%; display: flex !important; flex-direction: column; align-items: stretch; gap: 4px; padding: 20px 14px; }
+  .nav-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 22px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); }
+  .nav a { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; border-radius: 12px; font-size: 14px; letter-spacing: 0.01em; }
+  .nav a:hover { background: rgba(255, 255, 255, 0.05); color: var(--ink); }
+  .nav a[aria-current='page'] { background: rgba(255, 255, 255, 0.07); }
+  .nav a[aria-current='page']::before { top: 10px; bottom: 10px; left: 0; width: 3px; height: auto; border-radius: 0 3px 3px 0; }
+  .nav-ind { display: none; }
+  .app { max-width: 780px; margin: 0 auto; padding: 0 var(--s-6) var(--s-12); margin-left: max(calc(var(--side-w) + var(--s-6)), calc((100vw - 780px + var(--side-w)) / 2)); }
+  .page { padding-top: var(--s-8); }
+  /* Things pinned to the bottom center in the content column, not under the sidebar */
+  .sheet { left: var(--side-w); max-width: 620px; top: 8vh; bottom: auto; border-radius: var(--r-lg); max-height: 84vh; }
+  .rest-bar, .finish-bar { left: var(--side-w); max-width: 780px; }
+  .live-pill, .toast { left: calc(50% + var(--side-w) / 2); bottom: 24px; }
+  .marquee { margin-left: 0; }
+  .backdrop { left: 0; }
+}

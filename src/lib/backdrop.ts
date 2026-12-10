@@ -1,13 +1,15 @@
-// Generative backgrounds. Five original styles, each drawn from a seed, so the
+// Generative backgrounds. Six styles (five generative + PX's bouncing logo), each drawn from a seed, so the
 // app looks a little different every time it opens. Three ways to show it:
 // Still (drawn once), Motion (slowly alive) or Fidget (also reacts to touch).
 // Kept to the PX palette: graphite with an ember accent, low contrast behind content.
 
-export type BgStyle = 'embers' | 'contours' | 'constellation' | 'pulse' | 'orbits';
+import { bouncer, drawBouncer, stepBouncer } from './logo';
+
+export type BgStyle = 'embers' | 'contours' | 'constellation' | 'pulse' | 'orbits' | 'bounce';
 export type BgMode = 'still' | 'motion' | 'fidget';
 export const BG_STYLES: { id: BgStyle; name: string }[] = [
   { id: 'embers', name: 'Ember drift' }, { id: 'contours', name: 'Contours' }, { id: 'constellation', name: 'Constellation' },
-  { id: 'pulse', name: 'Pulse grid' }, { id: 'orbits', name: 'Orbits' },
+  { id: 'pulse', name: 'Pulse grid' }, { id: 'orbits', name: 'Orbits' }, { id: 'bounce', name: 'PX bounce' },
 ];
 
 export interface BgPrefs { mode: BgMode; style: BgStyle | 'auto' }
@@ -61,6 +63,20 @@ export function makeScene(style: BgStyle, seed: number, touch: Touch): Scene {
   const warm = r() < 0.5 ? EMBER : AMBER;
   let W = 1, H = 1;
   switch (style) {
+    case 'bounce': {
+      // PX Fitness's logo drifting and bouncing off the edges, like the classic DVD screensaver.
+      // Black and white; kept faint so it never fights the content in front of it.
+      let b = bouncer(1, 1, r);
+      return {
+        resize(w, h) { W = w; H = h; b = bouncer(w, h, r, 0.05, 0.34); },
+        draw(c, _t, dt) {
+          c.fillStyle = '#0a0a0b'; c.fillRect(0, 0, W, H);
+          if (touch.on) { const cx = b.x + b.size / 2, cy = b.y + b.size / 2, dx = cx - touch.x, dy = cy - touch.y, d = Math.hypot(dx, dy) || 1; if (d < b.size) { b.vx = (dx / d) * 0.09; b.vy = (dy / d) * 0.09; } }
+          stepBouncer(b, W, H, dt);
+          drawBouncer(c, b, 0.13);
+        },
+      };
+    }
     case 'embers': {
       const scale = 0.0016 + r() * 0.0012;
       let ps: { x: number; y: number; px: number; py: number; life: number; hot: boolean }[] = [];

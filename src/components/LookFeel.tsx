@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BG_STYLES, bgPrefs, makeScene, sessionSeed, setBgPrefs, styleFor, type BgMode, type BgPrefs, type BgStyle } from '../lib/backdrop';
 import { SlidingPicker } from './motion';
+import { previewScreensaver, saverMinutes, setSaverMinutes, type SaverMinutes } from './Screensaver';
 
 function Thumb({ style, seed }: { style: BgStyle; seed: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -21,6 +22,7 @@ export function LookFeel() {
   const seed = sessionSeed();
   const upd = (x: Partial<BgPrefs>) => { setBgPrefs(x); setP(bgPrefs()); };
   const today = styleFor(seed);
+  const [saver, setSaver] = useState<SaverMinutes>(saverMinutes);
   return (
     <section className="card stack" data-testid="look-feel">
       <h2 className="eyebrow">Look & feel</h2>
@@ -39,6 +41,10 @@ export function LookFeel() {
         ))}
       </div>
       <p className="small muted" style={{ margin: 0 }}>“New every time” picks a fresh design each time you open the app. Reduce motion (below) keeps it still.</p>
+      <div className="field" data-testid="saver-setting"><span className="label">Screensaver</span>
+        <SlidingPicker label="Screensaver" value={String(saver)} onChange={(v) => { const m = Number(v) as SaverMinutes; setSaverMinutes(m); setSaver(m); }} testPrefix="saver" options={[{ id: '0', label: 'Off' }, { id: '1', label: '1 min' }, { id: '2', label: '2 min' }, { id: '5', label: '5 min' }]} />
+        <p className="small muted" style={{ margin: '6px 0 0' }}>The PX logo bounces around the screen when you haven’t touched the app for a while. It never comes on during a workout. <button className="link" onClick={previewScreensaver} data-testid="saver-preview">Preview</button></p>
+      </div>
     </section>
   );
 }

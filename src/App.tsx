@@ -1,4 +1,7 @@
 import { DEMO } from './config';
+import { IdleScreensaver } from './components/Screensaver';
+import { PxMark } from './components/PxMark';
+import { useDevice } from './lib/useDevice';
 import { MarqueeBanner } from './components/Marquee';
 import { exitDemo } from './lib/demo';
 import React, { useEffect, useState } from 'react';
@@ -57,6 +60,7 @@ function LivePill({ go }: { go: (r: Route) => void }) {
 
 function Shell() {
   const data = useData();
+  useDevice(); // sets <html data-device="phone|tablet|desktop">
   const hasProfile = !!data.profile;
   const [route, go] = useRoute(hasProfile ? 'home' : 'welcome');
   const [completeId, setCompleteId] = useState<string | null>(null);
@@ -125,8 +129,10 @@ function Shell() {
       <SyncConflict />
       {resetPw && <NewPasswordSheet onClose={() => setResetPw(false)} />}
 
+      <IdleScreensaver />
       <nav className="nav" aria-label="Main">
         <div className="nav-inner" style={{ gridTemplateColumns: `repeat(${hasProfile || coachView ? tabs.length : 1}, 1fr)` }}>
+          <span className="nav-brand" aria-hidden><PxMark size={40} /><span>PX Fitness</span></span>
           {(() => { const idx = tabs.findIndex((t) => appRoute === t.id || (t.id === 'diet' && appRoute.startsWith('diet'))); return idx >= 0 && (hasProfile || coachView) ? <span className="nav-ind" aria-hidden style={{ width: `calc(100% / ${tabs.length} - 40px)`, transform: `translateX(calc(${idx} * (100% + 40px) + 20px))` }} /> : null; })()}
           {(hasProfile || coachView ? tabs : []).map((t) => {
             const I = Icon[t.icon];

@@ -120,3 +120,35 @@ test('coaching payments are recorded only when Square completes them', () => {
   assert.equal(paymentRow({ id: 'PAY_2', status: 'FAILED', amount_money: { amount: 8000 } }, a), null, 'failed payments are never recorded');
   assert.equal(paymentRow({ id: 'PAY_3', status: 'APPROVED', amount_money: { amount: 8000 } }, a), null, 'not captured yet');
 });
+
+// ── Bouncing logo + device detection ──────────────────────────────────────
+import { bouncer, stepBouncer } from '../src/lib/logo';
+import { deviceKind } from '../src/lib/device';
+
+test('bouncing logo stays on screen and reverses at the edges', () => {
+  const W = 400, H = 300;
+  const b = bouncer(W, H, () => 0.5, 0.1, 0.3);
+  assert.ok(b.size >= 110 && b.size <= 320);
+  let walls = 0;
+  for (let i = 0; i < 2000; i++) {
+    if (stepBouncer(b, W, H, 16)) walls++;
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.size <= W + 0.001 && b.y + b.size <= H + 0.001, `off screen at step ${i}`);
+  }
+  assert.ok(walls > 10, 'it bounces');
+});
+
+test('a corner hit is detected when both edges are reached at once', () => {
+  const b = { x: 295, y: 195, vx: 0.1, vy: 0.1, size: 100, flash: 0, corners: 0 };
+  assert.equal(stepBouncer(b, 400, 300, 100), 'corner');
+  assert.equal(b.corners, 1);
+  assert.ok(b.vx < 0 && b.vy < 0, 'heads back the other way');
+  assert.equal(b.flash, 1);
+});
+
+test('device: phone, tablet and desktop by width and pointer', () => {
+  assert.equal(deviceKind(390, false), 'phone');
+  assert.equal(deviceKind(820, false), 'tablet');
+  assert.equal(deviceKind(1100, false), 'tablet', 'big touch screen without a mouse');
+  assert.equal(deviceKind(1100, true), 'desktop');
+  assert.equal(deviceKind(1440, false), 'desktop');
+});
