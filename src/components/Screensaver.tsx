@@ -1,6 +1,6 @@
 // Idle screensaver: after a few minutes without touching the app, PX Fitness's logo
 // bounces around a black screen (the classic DVD-style screensaver). Tap, click, move
-// the mouse or press a key to come back. Never shows mid-workout or in Kids Zone.
+// the mouse or press a key to come back. Never shows mid-workout.
 import React, { useEffect, useRef, useState } from 'react';
 import { useData } from './core';
 import { bouncer, drawBouncer, preloadLogo, stepBouncer } from '../lib/logo';
@@ -28,7 +28,7 @@ export function IdleScreensaver() {
   useEffect(() => {
     if (!mins || busy || on) return;
     let t = 0, lx = -1, ly = -1;
-    const arm = () => { clearTimeout(t); t = window.setTimeout(() => { if (!document.querySelector('[data-testid="kids-zone"]') && !document.hidden) setOn(true); else arm(); }, mins * 60_000); };
+    const arm = () => { clearTimeout(t); t = window.setTimeout(() => { if (!document.hidden) setOn(true); else arm(); }, mins * 60_000); };
     const move = (e: PointerEvent) => { if (Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly) > 6) { lx = e.clientX; ly = e.clientY; arm(); } };
     const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
     evs.forEach((ev) => window.addEventListener(ev, arm, { passive: true, capture: true }));

@@ -21,7 +21,6 @@ import { budgetSummary } from '../lib/nutrition';
 import { withViewTransition } from '../lib/motion';
 import { BRAND } from '../brand';
 import { FidgetPad } from '../components/Fidget';
-import { KidsZone } from '../kids/KidsZone';
 import { campPhase } from '../lib/combat';
 import { buzz } from '../lib/fx';
 import type { AppData } from '../lib/types';
@@ -59,18 +58,6 @@ function lifeLine(data: ReturnType<typeof useData>) {
   return l.habits.length ? `Habits today: ${done} of ${l.habits.length} done` : 'How’s today going? 30-second check-in';
 }
 
-function KidsCard() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button className="card card-press kids-card row-between" onClick={() => setOpen(true)} data-testid="kids-card">
-        <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">Kids Zone</span><b>Kids with you? Games they can play while you train</b></span>
-        <span className="kids-card-art" aria-hidden>🫧🏀⭐</span>
-      </button>
-      {open && <KidsZone onExit={() => setOpen(false)} />}
-    </>
-  );
-}
 
 export function Home({ go }: { go: (r: Route) => void }) {
   const data = useData();
@@ -278,7 +265,6 @@ export function Home({ go }: { go: (r: Route) => void }) {
         <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">Life Coach</span><b>{lifeLine(data)}</b></span>
         <span aria-hidden className="muted">›</span>
       </button>
-      <KidsCard />
 
       <TrainTodayCard />
       <EventTodayCard />

@@ -1,4 +1,4 @@
-// Focus view, fidget pad, selection reward and rest-timer bubbles.
+// Focus view, fidget pad, selection reward and rest-timer brain question.
 import { chromium, devices } from 'playwright';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -34,19 +34,27 @@ await step('Focus view shows only the next thing, and remembers it', async () =>
   await page.getByTestId('focus-toggle').click();
   assert.equal(await page.getByTestId('focus-note').count(), 0);
 });
-await step('Spin dial clicks through detents and counts spins', async () => {
-  const dial = page.getByTestId('dial');
-  await dial.focus();
-  for (let i = 0; i < 13; i++) await page.keyboard.press('ArrowRight');
-  await page.getByTestId('dial-turns').filter({ hasText: '1 spin' }).waitFor();
+await step('Recall: watch the pattern, repeat it, round grows', async () => {
+  await page.getByTestId('fid-recall').click();
+  await page.getByTestId('recall-go').click();
+  await page.getByText('Your turn: 0 of 3').waitFor({ timeout: 8000 });
+  await page.getByTestId('recall').getByText('Your turn').waitFor();
 });
-await step('Pop: bubbles pop and refill when all are gone', async () => {
-  await page.getByTestId('fid-pop').click();
-  const pops = page.getByTestId('pop');
-  for (let i = 0; i < 16; i++) await pops.nth(i).click();
-  await page.getByText('16 popped').waitFor();
-  await page.waitForTimeout(700);
-  assert.equal(await page.locator('[data-testid="pop"][aria-pressed="true"]').count(), 0);
+await step('Focus: tapping the ink colour scores a point', async () => {
+  await page.getByTestId('fid-focus').click();
+  await page.getByTestId('focus-go').click();
+  const ink = await page.getByTestId('stroop-word').getAttribute('data-ink');
+  await page.getByTestId(`ink-${ink}`).click();
+  await page.getByTestId('focus').locator('b', { hasText: '1' }).waitFor();
+});
+await step('Math: right answer scores', async () => {
+  await page.getByTestId('fid-math').click();
+  await page.getByTestId('math-go').click();
+  const q = (await page.getByTestId('math-q').textContent()).split(' ');
+  const [x, op, y] = [+q[0], q[1], +q[2]];
+  const ans = op === '+' ? x + y : op === '−' ? x - y : op === '×' ? x * y : x / y;
+  await page.getByTestId('math-opt').filter({ hasText: new RegExp(`^${ans}$`) }).click();
+  await page.getByTestId('math').locator('b', { hasText: '1' }).waitFor();
 });
 await step('Breathe: orb runs the in / hold / out cycle', async () => {
   await page.getByTestId('fid-breathe').click();
@@ -56,16 +64,15 @@ await step('Breathe: orb runs the in / hold / out cycle', async () => {
   await page.getByTestId('orb').click();
   await page.getByText('Tap to start').waitFor();
 });
-await step('Just 5 minutes starts the short session; rest timer has bubbles', async () => {
+await step('Just 5 minutes starts the short session; rest timer has a quick question', async () => {
   await page.getByTestId('fid-start').click();
   await page.locator('.workout').waitFor();
   const w = page.getByLabel('Set 1 weight in lb').first();
   if (await w.count()) await w.fill('40');
   await page.getByTestId('reps-0-0').fill('10');
   await page.getByTestId('check-0-0').click();
-  const pop = page.getByTestId('rest-pops').locator('.pop').first();
-  await pop.click();
-  assert.equal(await pop.getAttribute('aria-pressed'), 'true');
+  await page.getByTestId('rest-brain').waitFor();
+  assert.equal(await page.getByTestId('rest-brain').locator('.math-opt').count(), 4);
   await page.screenshot({ path: 'e2e/shots/hud-rest.png' });
 });
 await step('no page errors', async () => assert.deepEqual(errors, []));

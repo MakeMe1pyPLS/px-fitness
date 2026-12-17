@@ -802,3 +802,21 @@ label.btn { cursor: pointer; }
 .breathe-orb { width: 140px; height: 140px; border-radius: 50%; margin: 12px auto; border: 2px solid var(--ink); animation: breathe-cycle 10s ease-in-out infinite; }
 @keyframes breathe-cycle { 0% { transform: scale(0.6); } 40% { transform: scale(1); } 100% { transform: scale(0.6); } }
 @media (prefers-reduced-motion: reduce) { .breathe-orb { animation: none; } }
+/* Focus & reset brain games */
+.recall-grid { display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
+.recall-cell { width: 64px; height: 64px; border-radius: 16px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.04); transition: background 120ms, transform 120ms, box-shadow 120ms; }
+.recall-cell:disabled { cursor: default; }
+.recall-cell[data-lit] { background: var(--ember); border-color: var(--ember); box-shadow: 0 0 24px -4px var(--ember); transform: scale(1.04); }
+.recall-cell[data-bad] { background: #ff4d4d; border-color: #ff4d4d; }
+.recall-grid[data-phase='you'] .recall-cell:not(:disabled):active { transform: scale(0.92); }
+.stroop-word { font-size: 46px; font-weight: 900; letter-spacing: 0.04em; line-height: 1.1; transition: transform 120ms; }
+.stroop-word[data-flash='no'] { animation: shake 300ms; }
+.stroop-opts, .math-opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; max-width: 320px; }
+.stroop-opt { min-height: 52px; border-radius: 14px; border: 2px solid var(--ink); background: var(--ink); color: #0b0c12; font-weight: 800; text-transform: uppercase; font-size: 15px; letter-spacing: 0.06em; }
+.math-q { font-size: 40px; font-weight: 900; }
+.math-opt { min-height: 52px; border-radius: 14px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.05); color: var(--ink); font-weight: 800; font-size: 20px; }
+.math-opt[data-wrong] { border-color: #ff4d4d; color: #ff4d4d; }
+.math-opt[data-right] { border-color: var(--ember); color: var(--ember); }
+.rest-brain { display: grid; gap: 8px; margin-top: 12px; justify-items: center; }
+.rest-brain-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+.rest-brain .math-opt { min-height: 44px; font-size: 17px; }

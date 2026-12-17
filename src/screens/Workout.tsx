@@ -1,6 +1,5 @@
 import { VideoDemo, hasVideo } from '../components/VideoDemo';
-import { MiniPops } from '../components/Fidget';
-import { KidsZone } from '../kids/KidsZone';
+import { RestBrain } from '../components/Fidget';
 import { toDateKey } from '../lib/dates';
 import { extractFeelings, exerciseLoads, feelLabel, noteAdvice, summarize, PART_LABEL, type BodyPart, type SavedFeel } from '../lib/feelings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,7 +28,6 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
   const now = useNow(1000);
   const toast = useToast();
   const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
-  const [kids, setKids] = useState(false);
   const [sheet, setSheet] = useState<{ kind: 'swap' | 'add' | 'finish' | 'menu'; exIdx?: number } | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const restAlerted = useRef(false);
@@ -68,7 +66,6 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
           <div className="clock" aria-label={`Elapsed ${fmtClock(elapsed)}`} role="timer">{fmtClock(elapsed)}</div>
         </div>
         <div className="row" style={{ gap: 4 }}>
-          <button className="kids-btn" aria-label="Kids Zone: games for your child while you train" onClick={() => setKids(true)} data-testid="open-kids">Kids</button>
           <button className="icon-btn" aria-label="Workout options" onClick={() => setSheet({ kind: 'menu' })} data-testid="wk-menu"><Icon.more /></button>
         </div>
       </header>
@@ -104,7 +101,7 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
             </div>
           </div>
           <div className="progress-track" style={{ marginTop: 10 }}><div className="progress-fill" style={{ width: `${Math.max(0, Math.min(100, (remaining / rest.total) * 100))}%`, transition: 'width 1s linear' }} /></div>
-          {remaining > 0 && <MiniPops />}
+          {remaining > 0 && <RestBrain />}
           <button className="btn ghost-dark btn-block btn-sm" style={{ marginTop: 10 }} onClick={() => { setRest(null); setSheet({ kind: 'finish' }); }} data-testid="rest-finish">Done for today? Finish workout</button>
         </div>
       ) : (
@@ -113,7 +110,6 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
         </div>
       )}
 
-      {kids && <KidsZone onExit={() => setKids(false)} />}
       {sheet?.kind === 'menu' && (
         <Sheet title="Workout" onClose={() => setSheet(null)} dark>
           <div className="stack">
