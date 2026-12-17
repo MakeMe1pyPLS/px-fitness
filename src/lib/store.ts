@@ -7,6 +7,7 @@
 // don't change.
 
 import type { AppData, Budget, Checkin, GroceryItem, InsightRuleId, MealFeedback, MealLogEntry, MealPlan, NutritionData, NutritionPrefs, PlanItem, Profile, SavedPlace, Spend, RecommendationRecord, Session, SetEntry, Settings, SkipReason, Template } from './types';
+import { emptyLife, MAX_HABITS, type LifeData, type LifeDay } from './life';
 import { migrateGoal } from './goals';
 import { emptyCoach } from './coach';
 import type { CoachClient, CoachData, CoachSession, Inquiry, Milestone, Payment } from './types';
@@ -73,6 +74,7 @@ export function migrate(raw: unknown): AppData {
     checkinMemory: Array.isArray(d.checkinMemory) ? d.checkinMemory : [],
     upcoming: Array.isArray(d.upcoming) ? d.upcoming : [],
     skills: d.skills && typeof d.skills === 'object' ? d.skills : {},
+    life: d.life && typeof d.life === 'object' ? { ...emptyLife(), ...(d.life as object), habits: Array.isArray((d.life as LifeData).habits) ? (d.life as LifeData).habits.slice(0, MAX_HABITS) : [] } : undefined,
     settings: { ...base.settings, ...(d.settings ?? {}) },
     sessions: Array.isArray(d.sessions) ? d.sessions : [],
     skips: Array.isArray(d.skips) ? d.skips : [],
@@ -422,6 +424,34 @@ export class Store {
     };
     this.update((d) => ({ ...d, sessions: [...d.sessions, s] }));
     return s;
+  }
+
+  // ── Life Coach ──────────────────────────────────────────────────────────
+  private life(d: AppData): LifeData { return d.life ?? emptyLife(); }
+  /** Save part of a day's check-in (win, what weighed on you, stress 1–5, sleep hours). */
+  lifeDay(date: string, patch: Partial<Omit<LifeDay, 'habits'>>) {
+    this.update((d) => { const l = this.life(d); const cur = l.days[date] ?? { habits: [] };
+      const clean = { ...patch, ...(patch.win !== undefined ? { win: patch.win.slice(0, 200) } : {}), ...(patch.weight !== undefined ? { weight: patch.weight.slice(0, 200) } : {}) };
+      return { ...d, life: { ...l, days: { ...l.days, [date]: { ...cur, ...clean } } } }; });
+  }
+  toggleLifeHabit(date: string, habit: string) {
+    this.update((d) => { const l = this.life(d); const cur = l.days[date] ?? { habits: [] };
+      const habits = cur.habits.includes(habit) ? cur.habits.filter((h) => h !== habit) : [...cur.habits, habit];
+      return { ...d, life: { ...l, days: { ...l.days, [date]: { ...cur, habits } } } }; });
+  }
+  setLifeHabits(ids: string[]) {
+    this.update((d) => ({ ...d, life: { ...this.life(d), habits: ids.slice(0, MAX_HABITS) } }));
+  }
+  /** Weekly 1–10 ratings; one entry per week (re-rating replaces it). */
+  rateLife(week: string, scores: LifeData['checks'][number]['scores']) {
+    this.update((d) => { const l = this.life(d);
+      const checks = [...l.checks.filter((c) => c.week !== week), { week, scores }].sort((a, b) => a.week.localeCompare(b.week)).slice(-52);
+      return { ...d, life: { ...l, checks } }; });
+  }
+  saveReflection(week: string, prompt: string, text: string) {
+    this.update((d) => { const l = this.life(d);
+      const reflections = [...l.reflections.filter((r) => r.week !== week), { week, prompt, text: text.slice(0, 1000) }].slice(-52);
+      return { ...d, life: { ...l, reflections } }; });
   }
 
   /** Save the combat profile. A fight date becomes a "coming up" event so training tapers. */

@@ -790,3 +790,15 @@ label.btn { cursor: pointer; }
 .saver { position: fixed; inset: 0; z-index: 200; background: #000; cursor: none; animation: fade 400ms both; }
 .saver canvas { position: absolute; inset: 0; display: block; }
 .saver-hint { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); text-align: center; color: rgba(255, 255, 255, 0.45); font-size: var(--t-xs); letter-spacing: 0.04em; }
+/* Life Coach */
+.habit-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.habit-row[aria-pressed='true'] { border-color: var(--ember); }
+.habit-row:disabled { opacity: 0.45; cursor: default; }
+.habit-check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font-weight: 800; }
+.habit-row[aria-pressed='true'] .habit-check { background: var(--ember); border-color: var(--ember); color: var(--on-ember); }
+.area-row { display: flex; align-items: center; gap: 8px; }
+.area-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.area-bar i { display: block; height: 100%; background: var(--ink); border-radius: 99px; }
+.breathe-orb { width: 140px; height: 140px; border-radius: 50%; margin: 12px auto; border: 2px solid var(--ink); animation: breathe-cycle 10s ease-in-out infinite; }
+@keyframes breathe-cycle { 0% { transform: scale(0.6); } 40% { transform: scale(1); } 100% { transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .breathe-orb { animation: none; } }

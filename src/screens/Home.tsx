@@ -51,6 +51,14 @@ function activeWeeks(data: AppData, today: string) {
 const EXP: Record<string, string> = { beginner: 'beginner friendly', intermediate: 'intermediate', advanced: 'advanced' };
 
 /** Training with a little one around? Games they can play on your phone. */
+/** One line for the Home card: today's habits, or an invitation. */
+function lifeLine(data: ReturnType<typeof useData>) {
+  const l = data.life; const today = toDateKey(new Date());
+  if (!l || (!l.habits.length && !Object.keys(l.days).length)) return 'Sleep, stress and habits: the life around your training';
+  const done = (l.days[today]?.habits ?? []).filter((h) => l.habits.includes(h)).length;
+  return l.habits.length ? `Habits today: ${done} of ${l.habits.length} done` : 'How’s today going? 30-second check-in';
+}
+
 function KidsCard() {
   const [open, setOpen] = useState(false);
   return (
@@ -266,6 +274,10 @@ export function Home({ go }: { go: (r: Route) => void }) {
         </button>
       )}
 
+      <button className="card card-press row-between" onClick={() => go('life')} data-testid="life-card">
+        <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">Life Coach</span><b>{lifeLine(data)}</b></span>
+        <span aria-hidden className="muted">›</span>
+      </button>
       <KidsCard />
 
       <TrainTodayCard />

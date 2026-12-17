@@ -151,6 +151,7 @@ export interface AppData {
   combat?: import('./combat').Fighter; // combat sports profile (opt-in)
   fightLearn?: Record<string, { count: number; last: string }>; // fight lessons practiced
   skills: Record<string, { level: number; history: { level: number; date: string }[] }>; // PX Boot Camp levels
+  life?: import('./life').LifeData; // Life Coach (opt-in)
 }
 
 // ── Coaching (PX business side) ─────────────────────────────────────────────
