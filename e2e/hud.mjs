@@ -56,6 +56,34 @@ await step('Math: right answer scores', async () => {
   await page.getByTestId('math-opt').filter({ hasText: new RegExp(`^${ans}$`) }).click();
   await page.getByTestId('math').locator('b', { hasText: '1' }).waitFor();
 });
+await step('Sequence: answering shows the rule', async () => {
+  await page.getByTestId('fid-sequence').click();
+  await page.getByTestId('seq-go').click();
+  await page.getByTestId('seq-opt').first().click();
+  await page.getByTestId('seq-next').waitFor();
+});
+await step('2-Back: letters stream and Match is tappable', async () => {
+  await page.getByTestId('fid-nback').click();
+  await page.getByTestId('nback-go').click();
+  await page.getByTestId('nback-letter').filter({ hasText: /[A-Z]/ }).waitFor();
+  await page.getByTestId('nback-match').click();
+});
+await step('Mirror: build the mirrored pattern', async () => {
+  await page.getByTestId('fid-mirror').click();
+  await page.getByTestId('mirror-go').click();
+  const src = await page.getByTestId('mirror-src').locator('.mirror-cell').evaluateAll((els) => els.map((e, i) => (e.hasAttribute('data-on') ? i : -1)).filter((i) => i >= 0));
+  for (const c of src) await page.getByTestId('mirror-cell').nth(Math.floor(c / 4) * 4 + (3 - (c % 4))).click();
+  await page.getByTestId('mirror-check').click();
+  // Correct → a new, bigger puzzle with an empty answer grid.
+  assert.equal(await page.getByTestId('mirror-dst').locator('[data-on]').count(), 0);
+  assert.equal(await page.getByTestId('mirror-src').locator('[data-on]').count(), 4);
+});
+await step('Unscramble: tiles build a word', async () => {
+  await page.getByTestId('fid-unscramble').click();
+  await page.getByTestId('unscramble-go').click();
+  await page.getByTestId('word-tile').first().click();
+  assert.equal(await page.getByTestId('word-tile').first().isDisabled(), true);
+});
 await step('Breathe: orb runs the in / hold / out cycle', async () => {
   await page.getByTestId('fid-breathe').click();
   await page.getByTestId('orb').click();
