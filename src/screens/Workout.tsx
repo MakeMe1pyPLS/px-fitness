@@ -1,4 +1,5 @@
 import { VideoDemo, hasVideo } from '../components/VideoDemo';
+import { workoutStreak } from '../lib/streak';
 import { RestBrain } from '../components/Fidget';
 import { FormCheckSheet } from '../components/FormCheck';
 import { toDateKey } from '../lib/dates';
@@ -254,9 +255,12 @@ function FinishSheet({ s, total, done, onClose, onSave }: { s: Session; total: n
   const [note, setNote] = useState('');
   const [ignored, setIgnored] = useState<string[]>([]);
   const labels = ['Very easy', 'Easy', 'Solid', 'Hard', 'All-out'];
+  const data = useData();
+  const st = workoutStreak([...data.sessions.filter((x) => x.id !== s.id), { plannedFor: s.plannedFor, status: 'completed' }], data.profile?.trainingDays ?? [], toDateKey(new Date()));
   return (
     <Sheet title="Nice work" onClose={onClose} dark>
-      <p className="muted" style={{ marginBottom: 16 }}>{done} of {total} sets logged{done < total ? '. Unfinished sets are fine; what you did is what counts' : ''}.</p>
+      <p className="muted" style={{ marginBottom: 8 }}>{done} of {total} sets logged{done < total ? '. Unfinished sets are fine; what you did is what counts' : ''}.</p>
+      {st.current > 0 && <p className="finish-streak" data-testid="finish-streak"><b className="tnum">{st.current}</b>-day workout streak{st.current > 1 && st.current >= st.best ? ' · your best yet' : ''}</p>}
       <div className="stack-lg">
         <div className="field" role="radiogroup" aria-label="How hard did that feel?">
           <div className="label">How hard did that feel?</div>

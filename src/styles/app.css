@@ -869,3 +869,8 @@ label.btn { cursor: pointer; }
 .rest-q { font-size: 20px; text-align: center; }
 .word-opt { font-size: 14px; letter-spacing: 0.04em; }
 .rest-brain-opts:has(.word-opt) { grid-template-columns: repeat(2, 1fr); }
+.tile-note { font-size: 11px; color: var(--ink-3); line-height: 1.25; }
+.tile-risk { border-color: var(--ember); }
+.tile-risk .tile-note { color: var(--ember); font-weight: 700; }
+.finish-streak { margin: 0 0 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 90, 31, 0.45); background: rgba(255, 90, 31, 0.12); }
+.finish-streak b { color: var(--ember); font-size: 1.2em; }

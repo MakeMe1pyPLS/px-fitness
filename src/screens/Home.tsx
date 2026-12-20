@@ -1,4 +1,5 @@
 import { TrainTodayCard } from './FriendsExtras';
+import { workoutStreak } from '../lib/streak';
 import { AnnouncementCards } from '../components/Marquee';
 import { OwnerButton } from './Owner';
 import { PxMark } from '../components/PxMark';
@@ -39,14 +40,6 @@ const MOODS = [
 type MoodId = (typeof MOODS)[number]['id'];
 
 /** Weeks in a row with at least one session. Missing a day never resets it; the current week can't break it. */
-function activeWeeks(data: AppData, today: string) {
-  const done = new Set(completedSessions(data).map((s) => weekStart(s.plannedFor)));
-  let ws = weekStart(today);
-  if (!done.has(ws)) ws = addDays(ws, -7);
-  let n = 0;
-  while (done.has(ws)) { n++; ws = addDays(ws, -7); }
-  return n;
-}
 
 const EXP: Record<string, string> = { beginner: 'beginner friendly', intermediate: 'intermediate', advanced: 'advanced' };
 
@@ -85,7 +78,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const week = planWindow(data, ws, addDays(ws, 6), addDays(today, 1));
   const weekDone = completedSessions(data).filter((s) => s.plannedFor >= ws && s.plannedFor <= addDays(ws, 6)).length;
   const goal = Math.max(1, p.trainingDays.length);
-  const streak = activeWeeks(data, today);
+  const streak = workoutStreak(data.sessions, p.trainingDays, today);
   const insights = computeInsights(data);
   const gap = daysSinceLastWorkout(data);
   const budget = budgetSummary(data);
@@ -171,7 +164,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
 
       <div className="tiles">
         <Reveal i={i++} className="tile"><span className="tile-k">Weekly sessions</span><b className="tile-v"><CountUp value={weekDone} delay={80} /><span className="tile-s"> / {goal} goal</span></b></Reveal>
-        <Reveal i={i++} className="tile" title="Weeks in a row with at least one session. Missing a day never resets it."><span className="tile-k">Active streak</span><b className="tile-v"><CountUp value={streak} delay={140} /><span className="tile-s"> {streak === 1 ? 'week' : 'weeks'}</span></b></Reveal>
+        <Reveal i={i++} className={'tile' + (streak.atRisk ? ' tile-risk' : '')} title="Counts your workout days. Rest days never break it; only missing a scheduled workout day does."><span className="tile-k">Workout streak</span><b className="tile-v" data-testid="tile-streak"><CountUp value={streak.current} delay={140} /><span className="tile-s"> {streak.current === 1 ? 'day' : 'days'}{streak.best > streak.current ? ` · best ${streak.best}` : ''}</span></b><span className="tile-note">{streak.atRisk ? 'Train today to keep it going' : streak.todayIsTraining || streak.todayDone ? 'Rest days don’t break it' : 'Rest day: your streak is safe'}</span></Reveal>
         <Reveal i={i++} className={'tile' + (checkin ? ' tile-done' : '')}><span className="tile-k">Next check-in</span><b className="tile-v" data-testid="tile-checkin">{!p.checkinsEnabled ? 'Off' : checkin ? <span className="row" style={{ gap: 6 }}><span className="tick-pop"><Icon.check size={18} /></span>Done</span> : 'Today'}</b></Reveal>
         <button className="tile tile-btn reveal in" style={{ ['--i' as string]: i++ }} onClick={() => go(budget ? 'diet-budget' : 'diet')}>
           <span className="tile-k">Meal budget</span>

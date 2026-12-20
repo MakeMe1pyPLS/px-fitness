@@ -36,7 +36,7 @@ page = a.p;
 await step('dashboard follows PX’s original order', async () => {
   await page.getByText('Welcome back, Jordan').waitFor();
   const order = await page.evaluate(() => {
-    const want = ['Progress that fits real life', 'Your fitness, your pace', 'Weekly sessions', 'Active streak', 'Next check-in', 'Meal budget', 'Today’s workout', 'How are you feeling today?', 'This week’s plan', 'Make food fit your budget', 'Want a coach in your corner?'];
+    const want = ['Progress that fits real life', 'Your fitness, your pace', 'Weekly sessions', 'Workout streak', 'Next check-in', 'Meal budget', 'Today’s workout', 'How are you feeling today?', 'This week’s plan', 'Make food fit your budget', 'Want a coach in your corner?'];
     const all = document.querySelector('main').textContent;
     return want.map((w) => all.indexOf(w));
   });
