@@ -24,7 +24,9 @@ export interface SharedSnapshot { routine?: SharedRoutine[]; recent?: SharedWork
 
 export interface SocialProfile { user_id: string; display_name: string; friend_code?: string; share_routine: boolean; share_workouts: boolean; share_combat?: boolean; is_coach?: boolean; shared: SharedSnapshot; updated_at: string }
 export interface SharedCheckin { date: string; mood?: number; energy?: number; stress?: number; sleepHours?: number; soreness?: number }
-export interface CoachShare { recent?: SharedWorkout[]; checkins?: SharedCheckin[]; skills?: SharedSkill[]; upcoming?: { kind: string; label: string; date: string; endDate?: string }[] }
+export interface CoachStats { w7: number; w28: number; last: string | null }
+export interface CoachLife { habits7: number | null; habitsSet: number; stress7: number | null; weekly?: Record<string, number> }
+export interface CoachShare { recent?: SharedWorkout[]; checkins?: SharedCheckin[]; stats?: CoachStats; life?: CoachLife; skills?: SharedSkill[]; upcoming?: { kind: string; label: string; date: string; endDate?: string }[] }
 export interface CoachLink { other_id: string; display_name: string | null; i_am: 'coach' | 'client'; status: 'pending' | 'accepted'; share_checkins: boolean; client_shared: CoachShare; created_at: string }
 export interface CoachNote { id: string; coach_id: string; client_id: string; body: string; created_at: string }
 export interface TrainInvite { id: string; from_user: string; to_user: string; day: string; at_time: string | null; workout: string; note: string | null; status: 'pending' | 'accepted' | 'declined' | 'cancelled'; created_at: string }
@@ -86,7 +88,7 @@ export interface PlatformSettings { require_approval: boolean; fee_bps: number }
 export interface TrainerApplication { user_id: string; display_name: string | null; status: string; bio: string | null; specialties: string | null; certifications: string | null; created_at: string }
 export interface OverviewRow { user_id: string; display_name: string | null; role: 'owner' | 'coach' | 'trainer'; clients: number; payments: number; gross_cents: number; fee_cents: number; gross_30d_cents: number; payouts_ready: boolean }
 export interface Announcement { id: string; message: string; link_url: string | null; style: 'marquee' | 'card'; active: boolean; starts_at: string; ends_at: string | null; created_at: string }
-export interface OwnerStats { members: number; clients: number; plus_members: number; plus_ending: number; coaching_cents: number; coaching_30d_cents: number; payments_30d: number }
+export interface OwnerStats { members: number; clients: number; plus_members: number; plus_ending: number; coaching_cents: number; coaching_30d_cents: number; payments_30d: number; upcoming_sessions: number }
 export interface OwnerData { stats: OwnerStats | null; announcements: Announcement[] }
 
 /** Badge text for a coach's role. Only the owner is "Official". */
@@ -189,8 +191,21 @@ export function challengeCount(data: AppData, starts: string, ends: string): num
 /** What a coach sees: recent workouts always; check-in numbers only if switched on. Never notes. */
 export function buildCoachShare(data: AppData, checkins: boolean, today = toDateKey(new Date())): CoachShare {
   const snap = buildSnapshot(data, { routine: false, workouts: true });
-  const out: CoachShare = { recent: snap.recent ?? [], ...(snap.skills ? { skills: snap.skills } : {}) };
+  const done = data.sessions.filter((s) => s.status === 'completed').map((s) => s.plannedFor).filter((d) => d <= today);
+  const ago = (n: number) => new Date(new Date(today + 'T12:00:00Z').getTime() - n * 86400000).toISOString().slice(0, 10);
+  const stats: CoachStats = { w7: done.filter((d) => d > ago(7)).length, w28: done.filter((d) => d > ago(28)).length, last: done.sort().pop() ?? null };
+  const out: CoachShare = { recent: snap.recent ?? [], stats, ...(snap.skills ? { skills: snap.skills } : {}) };
   if (checkins) {
+    const l = data.life;
+    if (l && (l.habits.length || Object.keys(l.days).length)) {
+      const days = Array.from({ length: 7 }, (_, i) => l.days[ago(i)]).filter(Boolean);
+      const possible = l.habits.length * 7;
+      const doneH = Array.from({ length: 7 }, (_, i) => (l.days[ago(i)]?.habits ?? []).filter((h) => l.habits.includes(h)).length).reduce((a, b) => a + b, 0);
+      const st = days.map((d) => d.stress).filter((x): x is number => typeof x === 'number');
+      const wk = l.checks[l.checks.length - 1];
+      out.life = { habits7: possible ? Math.round((doneH / possible) * 100) / 100 : null, habitsSet: l.habits.length, stress7: st.length ? Math.round((st.reduce((a, b) => a + b, 0) / st.length) * 10) / 10 : null,
+        ...(wk && wk.week >= ago(13) ? { weekly: wk.scores as Record<string, number> } : {}) };
+    }
     const from = new Date(new Date(today + 'T12:00:00Z').getTime() - 13 * 86400000).toISOString().slice(0, 10);
     out.checkins = data.checkins.filter((c) => c.date >= from && c.date <= today).sort((a, b) => b.date.localeCompare(a.date))
       .map((c) => ({ date: c.date, mood: c.mood, energy: c.energy, stress: c.stress, sleepHours: c.sleepHours, soreness: c.soreness }));

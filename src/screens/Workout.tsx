@@ -1,5 +1,6 @@
 import { VideoDemo, hasVideo } from '../components/VideoDemo';
 import { RestBrain } from '../components/Fidget';
+import { FormCheckSheet } from '../components/FormCheck';
 import { toDateKey } from '../lib/dates';
 import { extractFeelings, exerciseLoads, feelLabel, noteAdvice, summarize, PART_LABEL, type BodyPart, type SavedFeel } from '../lib/feelings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
   const now = useNow(1000);
   const toast = useToast();
   const [rest, setRest] = useState<{ until: number; total: number } | null>(null);
+  const [formEx, setFormEx] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'swap' | 'add' | 'finish' | 'menu'; exIdx?: number } | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const restAlerted = useRef(false);
@@ -82,7 +84,7 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
             const allDone = !!cur && cur.exercises.every((x) => x.sets.every((y) => y.done));
             if (allDone) { setRest(null); setTimeout(() => document.querySelector('[data-testid="finish"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50); return; }
             startRest(REST_DEFAULT[ex.metric]);
-          }} onSwap={() => setSheet({ kind: 'swap', exIdx })} />
+          }} onSwap={() => setSheet({ kind: 'swap', exIdx })} onForm={setFormEx} />
         ))}
         <button className="btn ghost-dark btn-block" onClick={() => setSheet({ kind: 'add' })} data-testid="add-exercise"><Icon.plus /> Add exercise</button>
       </div>
@@ -118,6 +120,7 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
           </div>
         </Sheet>
       )}
+      {formEx !== null && <FormCheckSheet exercise={formEx} onClose={() => setFormEx(null)} go={go} />}
       {sheet?.kind === 'swap' && sheet.exIdx !== undefined && (
         <PickSheet title="Swap exercise" data={data} options={availableSubstitutes(s.exercises[sheet.exIdx].exerciseId, data.profile!.equipment, data.customExercises)} onClose={() => setSheet(null)}
           onPick={(id) => { store.swapExercise(s.id, sheet.exIdx!, id); setSheet(null); toast(`Swapped to ${getExercise(id, data.customExercises)?.name}`); }} />
@@ -135,7 +138,7 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
   );
 }
 
-function ExerciseCard({ data, session, exIdx, onSetDone, onSwap, caution = [] }: { data: AppData; session: Session; exIdx: number; onSetDone: (ex: Exercise) => void; onSwap: () => void; caution?: BodyPart[] }) {
+function ExerciseCard({ data, session, exIdx, onSetDone, onSwap, onForm, caution = [] }: { data: AppData; session: Session; exIdx: number; onSetDone: (ex: Exercise) => void; onSwap: () => void; onForm: (name: string) => void; caution?: BodyPart[] }) {
   const e = session.exercises[exIdx];
   const ex = getExercise(e.exerciseId, data.customExercises)!;
   const prev = useMemo(() => lastPerformance(data, e.exerciseId, session.id), [data, e.exerciseId, session.id]);
@@ -188,7 +191,7 @@ function ExerciseCard({ data, session, exIdx, onSetDone, onSwap, caution = [] }:
           <button className="icon-btn" aria-label={`Swap ${ex.name}`} onClick={onSwap} data-testid={`swap-${exIdx}`}><Icon.swap /></button>
         </div>
       </div>
-      {showCue && <div className="stack" style={{ gap: 8, margin: '8px 0 4px' }}><p className="ex-cue" style={{ margin: 0 }}>{ex.cue}</p><VideoDemo id={ex.id} title={ex.name} /></div>}
+      {showCue && <div className="stack" style={{ gap: 8, margin: '8px 0 4px' }}><p className="ex-cue" style={{ margin: 0 }}>{ex.cue}</p><VideoDemo id={ex.id} title={ex.name} /><button className="btn btn-outline btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onForm(ex.name)} data-testid={`form-${exIdx}`}>Film a set, check my form</button></div>}
 
       <div className={'set-grid' + (hasWeight ? '' : ' no-weight')} style={{ marginTop: 12 }}>
         <span className="set-head" style={{ textAlign: 'center' }}>Set</span>

@@ -265,6 +265,32 @@ expect "stats: members get nothing" "0" "$(as $B "select count(*) from owner_sta
 expect "stats: signed-out can't call it" "ERR" "$(as anon "select * from owner_stats()" >/dev/null 2>&1 && echo OK || echo ERR)"
 expect "stats: owner sees members and PX Plus count" "t|t" "$(as $O "select (members >= 3)::text||'|'||(plus_members >= 1)::text from owner_stats()" | sed 's/true/t/g')"
 
+# ── booking + client progress (0009) ──────────────────────────────────────
+expect "booking: anyone can read the schedule" "1" "$(as anon "select count(*) from booking_settings")"
+expect "booking: members can't open bookings or change the price" "0" "$(as $B "with u as (update booking_settings set open=true, price_cents=1 returning 1) select count(*) from u" 2>/dev/null | grep -E '^[0-9]+$' || echo 0)"
+expect "booking: price unchanged after the attempt" "5000" "$(q -c "select price_cents from booking_settings")"
+expect_err "booking: members can't add hours" "$(as $B "insert into booking_hours (weekday,start_min,end_min) values (1,0,60)")"
+expect_err "booking: members can't add days off" "$(as $B "insert into booking_days_off (day) values ('2030-01-01')")"
+expect "booking: owner sets the schedule" "1|1" "$(as $O "update booking_settings set open=true returning 1" | head -1)|$(as $O "insert into booking_hours (weekday,start_min,end_min) values (1,1080,1260) returning 1")"
+expect_err "booking: members can't book directly (must pay via the server)" "$(as $A "insert into bookings (client_id,starts_at,ends_at,price_cents,status) values ('$A', now()+interval '2 days', now()+interval '2 days 1 hour', 0, 'confirmed')")"
+q -c "insert into bookings (client_id,starts_at,ends_at,price_cents,status,square_payment_id,note) values ('$A', now()+interval '3 days', now()+interval '3 days 1 hour', 5000, 'confirmed', 'PAY_A', 'bad knee')" >/dev/null
+expect_err "booking: two confirmed bookings can't share a start time" "$(q -c "insert into bookings (client_id,starts_at,ends_at,price_cents,status) select '$B', starts_at, ends_at, 0, 'confirmed' from bookings where square_payment_id='PAY_A'" 2>&1)"
+expect "booking: client sees own booking" "1" "$(as $A "select count(*) from bookings where client_id='$A'")"
+expect "booking: others can't see it" "0" "$(as $B "select count(*) from bookings")"
+expect_err "booking: client can't read the Square payment id" "$(as $A "select square_payment_id from bookings")"
+expect "booking: client can't cancel/edit directly" "0" "$(as $A "with u as (update bookings set status='canceled' returning 1) select count(*) from u" 2>/dev/null | grep -E '^[0-9]+$' || echo 0)"
+expect "booking: busy times are public but nameless (2 columns: start, end)" "1|2" "$(as anon "select count(*) from booked_slots()")|$(q -c "select array_length(proallargtypes,1) - 0 from pg_proc where proname='booked_slots'")"
+expect "booking: members get nothing from the owner list" "0" "$(as $B "select count(*) from owner_bookings()")"
+expect "booking: owner sees who booked and their note" "a@x|bad knee" "$(as $O "select client_email||'|'||note from owner_bookings()")"
+expect "booking: owner sees upcoming sessions in stats" "1" "$(as $O "select upcoming_sessions from owner_stats()")"
+q -c "insert into coach_links (client_id, coach_id, status, share_checkins, client_shared) values ('$C','$O','accepted', false, '{}')" >/dev/null
+expect "clients: owner sees coaching clients" "t" "$(as $O "select count(*) >= 1 from owner_clients()" | sed 's/true/t/')"
+expect "clients: members can't list them" "0" "$(as $B "select count(*) from owner_clients()")"
+as $C "select set_coach_share('$O', false, '{\"recent\":[],\"stats\":{\"w7\":1},\"life\":{\"stress7\":5},\"checkins\":[1],\"upcoming\":[1]}')" >/dev/null
+expect "clients: life/check-in details dropped when sharing is off" "f|f|f|t" "$(q -c "select (client_shared ? 'life')::text||'|'||(client_shared ? 'checkins')::text||'|'||(client_shared ? 'upcoming')::text||'|'||(client_shared ? 'stats')::text from coach_links where client_id='$C' and coach_id='$O'" | sed 's/true/t/g; s/false/f/g')"
+as $C "select set_coach_share('$O', true, '{\"life\":{\"stress7\":5}}')" >/dev/null
+expect "clients: kept when the client turns sharing on" "t" "$(q -c "select (client_shared ? 'life')::text from coach_links where client_id='$C' and coach_id='$O'" | sed 's/true/t/')"
+
 dropdb $DB
 echo; echo "$pass passed, $fail failed"
 [ $fail -eq 0 ]

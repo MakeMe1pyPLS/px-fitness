@@ -6,6 +6,8 @@
 // It works by answering the app's own Supabase / /api requests in memory, using the same
 // friends-only rules as the real database (supabase/migrations).
 
+import { DEFAULT_SETTINGS, canClientCancel, isBookable, sanitizeSettings, type BookingHours } from './booking';
+
 export const DEMO_BASE = 'https://demo.px-fitness.invalid';
 const FLAG = 'px:demo';
 const DB_KEY = 'px:demo-db';
@@ -34,7 +36,7 @@ const uuid = () => `00000000-0000-4000-9000-${String(Date.now() % 1e8).padStart(
 const pair = (a: string, b: string) => (a < b ? [a, b] : [b, a]);
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-interface DB { settings?: { require_approval: boolean; fee_bps: number }; apps?: Row[]; announcements?: Row[]; role: 'owner' | 'coach' | 'trainer' | null; staff: Row[]; profiles: Row[]; friendships: Row[]; photos: Row[]; cheers: Row[]; coach: Row[]; notes: Row[]; invites: Row[]; challenges: Row[]; members: Row[]; payouts: Row[]; offers: Row[]; payments: Row[]; events: Row[]; rsvps: Row[]; subs: Row[]; userData: Row | null }
+interface DB { booking?: { settings: Row; hours: Row[]; off: Row[]; list: Row[] }; settings?: { require_approval: boolean; fee_bps: number }; apps?: Row[]; announcements?: Row[]; role: 'owner' | 'coach' | 'trainer' | null; staff: Row[]; profiles: Row[]; friendships: Row[]; photos: Row[]; cheers: Row[]; coach: Row[]; notes: Row[]; invites: Row[]; challenges: Row[]; members: Row[]; payouts: Row[]; offers: Row[]; payments: Row[]; events: Row[]; rsvps: Row[]; subs: Row[]; userData: Row | null }
 
 const workout = (id: string, name: string, d: number, min: number, ex: string[], sets: number, short = false) => ({ id, name, date: day(d), minutes: min, short, exercises: ex, sets });
 
@@ -151,8 +153,30 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
     const mine = db.payments.filter((y) => y.coach_id === ME && y.status !== 'refunded');
     const recent = mine.filter((y) => y.created_at > new Date(Date.now() - 30 * 864e5).toISOString());
     return json(200, [{ members: db.profiles.length, clients: db.coach.filter((l) => l.coach_id === ME && l.status === 'accepted').length, plus_members: db.subs.filter((x) => x.status === 'active').length, plus_ending: 0,
-      coaching_cents: mine.reduce((n, y) => n + y.amount_cents, 0), coaching_30d_cents: recent.reduce((n, y) => n + y.amount_cents, 0), payments_30d: recent.length }]);
+      coaching_cents: mine.reduce((n, y) => n + y.amount_cents, 0), coaching_30d_cents: recent.reduce((n, y) => n + y.amount_cents, 0), payments_30d: recent.length, upcoming_sessions: (db.booking?.list ?? []).filter((b) => b.status === 'confirmed' && b.starts_at > new Date().toISOString()).length }]);
   }
+  // ── booking (0009), simulated ──
+  db.booking ??= { settings: { ...DEFAULT_SETTINGS, open: true, title: '1:1 session (sample)', location: 'Sample location', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York' },
+    hours: [1, 2, 3, 4, 5].map((d) => ({ id: uuid(), weekday: d, start_min: 18 * 60, end_min: 21 * 60 })).concat([{ id: uuid(), weekday: 6, start_min: 9 * 60, end_min: 12 * 60 }]), off: [], list: [] };
+  const bk = db.booking;
+  const busyNow = () => bk.list.filter((b) => b.status === 'confirmed' && b.ends_at > new Date().toISOString()).map((b) => ({ starts_at: b.starts_at, ends_at: b.ends_at }));
+  if (p === '/rest/v1/booking_settings') { if (m === 'PATCH') { if (!isOwner) return json(403, { message: 'Owner only' }); Object.assign(bk.settings, body); save(); return json(204); } return json(200, [bk.settings]); }
+  if (p === '/rest/v1/booking_hours') {
+    if (m === 'GET') return json(200, [...bk.hours].sort((a, b) => a.weekday - b.weekday || a.start_min - b.start_min));
+    if (!isOwner) return json(403, { message: 'Owner only' });
+    if (m === 'DELETE') bk.hours = []; else if (m === 'POST') bk.hours.push(...(Array.isArray(body) ? body : [body]).map((h: Row) => ({ id: uuid(), ...h })));
+    save(); return json(m === 'POST' ? 201 : 204);
+  }
+  if (p === '/rest/v1/booking_days_off') {
+    if (m === 'GET') return json(200, [...bk.off].sort((a, b) => a.day.localeCompare(b.day)));
+    if (!isOwner) return json(403, { message: 'Owner only' });
+    if (m === 'POST') { if (!bk.off.some((d) => d.day === body.day)) bk.off.push({ day: body.day }); } else if (m === 'DELETE') { const d = ids(q, 'day')![0]; bk.off = bk.off.filter((x) => x.day !== d); }
+    save(); return json(m === 'POST' ? 201 : 204);
+  }
+  if (p === '/rest/v1/rpc/booked_slots') return json(200, busyNow());
+  if (p === '/rest/v1/bookings') return json(200, bk.list.filter((b) => b.client_id === ME).sort((a, b) => b.starts_at.localeCompare(a.starts_at)));
+  if (p === '/rest/v1/rpc/owner_bookings') return json(200, isOwner ? bk.list.map((b) => ({ ...b, client_name: prof(b.client_id)?.display_name ?? 'You (sample)', client_email: b.client_id === ME ? 'you@demo.px' : null })).sort((a: Row, b: Row) => String(a.starts_at).localeCompare(String(b.starts_at))) : []);
+  if (p === '/rest/v1/rpc/owner_clients') return json(200, isOwner ? db.coach.filter((l) => l.coach_id === ME && l.status === 'accepted').map((l) => ({ client_id: l.client_id, display_name: prof(l.client_id)?.display_name ?? null, share_checkins: l.share_checkins, client_shared: l.client_shared, linked_at: l.created_at, updated_at: l.created_at })) : []);
   if (p === '/rest/v1/rpc/px_events') return json(200, db.events.filter((e) => !e.cancelled && db.staff.some((x) => x.user_id === e.coach_id && x.role !== 'trainer')).map(eventView));
   if (p === '/rest/v1/announcements') {
     const now = new Date().toISOString();
@@ -200,7 +224,7 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
   if (p === '/rest/v1/rpc/my_coach_links') return json(200, db.coach.filter((l) => [l.client_id, l.coach_id].includes(ME)).map((l) => { const iCoach = l.coach_id === ME; const o = iCoach ? l.client_id : l.coach_id; return { other_id: o, display_name: prof(o)?.display_name ?? null, i_am: iCoach ? 'coach' : 'client', status: l.status, share_checkins: l.share_checkins, client_shared: l.client_shared, created_at: l.created_at }; }));
   if (p === '/rest/v1/rpc/request_coach') { const c = db.profiles.find((r) => r.friend_code === body.code); if (!c) return json(200, { ok: false, reason: 'not_found' }); if (!c.is_coach) return json(200, { ok: false, reason: 'not_coach' }); if (!db.coach.some((l) => l.client_id === ME && l.coach_id === c.user_id)) db.coach.push({ client_id: ME, coach_id: c.user_id, status: 'accepted', share_checkins: false, client_shared: {}, created_at: new Date().toISOString() }); save(); return json(200, { ok: true, status: 'accepted', name: c.display_name }); }
   if (p === '/rest/v1/rpc/accept_client') { const l = db.coach.find((x) => x.coach_id === ME && x.client_id === body.client); if (l) { l.status = 'accepted'; l.client_shared = { recent: [workout('tw1', 'Full Body A', -1, 30, ['Goblet Squat', 'Push-up'], 6)], skills: [{ id: 'pushup', ladder: 'Push-up', level: 2, of: 7, name: 'Incline push-up', date: day(-2) }] }; } save(); return json(200, !!l); }
-  if (p === '/rest/v1/rpc/set_coach_share') { const l = db.coach.find((x) => x.client_id === ME && x.coach_id === body.coach); if (l) { l.share_checkins = body.checkins_on; l.client_shared = body.checkins_on ? body.payload : { ...body.payload, checkins: undefined }; } save(); return json(200, !!l); }
+  if (p === '/rest/v1/rpc/set_coach_share') { const l = db.coach.find((x) => x.client_id === ME && x.coach_id === body.coach); if (l) { l.share_checkins = body.checkins_on; l.client_shared = body.checkins_on ? body.payload : { ...body.payload, checkins: undefined, life: undefined, upcoming: undefined }; } save(); return json(200, !!l); }
   if (p === '/rest/v1/coach_links' && m === 'DELETE') { const c = ids(q, 'client_id')![0], k = ids(q, 'coach_id')![0]; db.coach = db.coach.filter((l) => !(l.client_id === c && l.coach_id === k)); save(); return json(204); }
   if (p === '/rest/v1/coach_notes') {
     if (m === 'GET') return json(200, db.notes.filter((x) => [x.coach_id, x.client_id].includes(ME)));
@@ -272,6 +296,23 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
     { name: 'White rice, cooked', grams: 180, kcal: 234, protein_g: 4.9, carbs_g: 50.8, fat_g: 0.5, confidence: 'medium' },
     { name: 'Steamed broccoli', grams: 90, kcal: 31, protein_g: 2.1, carbs_g: 6.3, fat_g: 0.3, confidence: 'high' },
   ] });
+  if (p === '/api/book') {
+    if (body?.action === 'cancel') {
+      const b = bk.list.find((x) => x.id === body.id && x.status === 'confirmed');
+      if (!b) return json(404, { error: 'That booking isn’t active.' });
+      if (!isOwner && !canClientCancel(b.starts_at, bk.settings.cancel_hours)) return json(409, { error: `It’s less than ${bk.settings.cancel_hours} hours away, so message PX Fitness to cancel.`, code: 'too_late' });
+      Object.assign(b, { status: 'canceled', canceled_by: isOwner ? 'owner' : 'client', refunded: b.price_cents > 0 }); save(); return json(200, { ok: true, refunded: b.price_cents > 0 });
+    }
+    const slot = isBookable(String(body?.startsAt), sanitizeSettings(bk.settings), bk.hours as unknown as BookingHours[], bk.off.map((d) => d.day), busyNow());
+    if (!slot) return json(409, { error: 'That time was just taken or isn’t available. Pick another.', code: 'taken' });
+    const row = { id: uuid(), client_id: ME, starts_at: slot.start, ends_at: slot.end, status: 'confirmed', price_cents: bk.settings.price_cents, refunded: false, note: body.note || null, canceled_by: null, created_at: new Date().toISOString() };
+    bk.list.push(row);
+    if (row.price_cents) db.payments.unshift({ id: uuid(), coach_id: ME, client_id: ME, offer_name: bk.settings.title, amount_cents: row.price_cents, fee_cents: 0, currency: 'usd', status: 'paid', note: `Booked ${slot.day} ${slot.label}`, created_at: row.created_at });
+    save(); return json(200, { ok: true, booking: row, receiptUrl: null });
+  }
+  if (p === '/api/form-check') return json(200, { demo: true, verdict: 'needs_work', summary: 'Sample feedback, not from your clip: good depth and control, but the hips sag a little on the way up.',
+    good: ['Full range of motion: chest gets close to the floor', 'Steady tempo, no bouncing'], fixes: [{ issue: 'Hips drop below the line of your shoulders and heels', cue: 'Squeeze glutes, ribs down' }, { issue: 'Elbows flare out to the sides', cue: 'Elbows back at 45°' }],
+    cue: 'Squeeze glutes, ribs down', safety: '', filming: 'Side-on at hip height is perfect. Keep your feet in frame.' });
   if (p === '/api/checkin') return json(503, { error: 'The AI coach isn’t part of the demo.', code: 'not_configured' });
   return json(404, { error: 'Not in demo' });
 }

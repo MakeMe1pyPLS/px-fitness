@@ -100,8 +100,8 @@ export function Life({ go }: { go: (r: Route) => void }) {
       {/* ── Coaching with PX Fitness ── */}
       <section className="card stack" data-testid="life-book">
         <h2 className="eyebrow">1:1 coaching</h2>
-        <p className="small">Want someone in your corner? Book coaching with PX Fitness: training, habits and the life around it.</p>
-        <button className="btn btn-outline" style={{ alignSelf: 'flex-start' }} onClick={() => go('friends')} data-testid="life-book-go">See coaching options</button>
+        <p className="small">Want someone in your corner? Book a 1:1 session with PX Fitness: training, habits and the life around it.</p>
+        <button className="btn btn-outline" style={{ alignSelf: 'flex-start' }} onClick={() => go('book')} data-testid="life-book-go">Book a session</button>
         <p className="small muted" style={{ margin: 0 }}>Life coaching isn’t therapy or medical care. If you’re struggling, talk to a doctor or counselor; in a crisis, call or text 988.</p>
       </section>
 

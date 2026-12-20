@@ -279,6 +279,9 @@ export class Cloud {
     return r.endsOn ?? null;
   }
 
+  async formCheck(frames: string[], exercise: string, note: string) {
+    return this.callApi('/api/form-check', { frames, exercise, note }) as Promise<unknown>;
+  }
   async scanFood(image: string, mediaType: string, note: string) {
     return this.callApi('/api/food-photo', { image, mediaType, note }) as Promise<unknown>;
   }

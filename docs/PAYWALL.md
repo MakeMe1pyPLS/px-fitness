@@ -149,3 +149,12 @@ own Square account; there is no platform cut. The Owner dashboard shows PX Plus 
 revenue per month (members × price, before Square's fees), coaching clients, coaching income
 (30 days and all time) and the announcements tools. The 0006 trainer sections above are kept for
 history only.
+
+## 1:1 booking, form check, client progress (0009)
+
+- **Booking** (`api/book.ts`): members pick an open time and pay in the app with Square's card form. The money goes to the same Square account as PX Plus (`SQUARE_ACCESS_TOKEN` / `SQUARE_LOCATION_ID`). No new keys.
+  - The owner sets hours, price, length, notice, free-cancel window and days off in **Owner dashboard → 1:1 bookings → Hours, price and rules**, then switches on **Taking bookings**.
+  - Clients can cancel up to the free-cancel window; Square refunds them automatically. Inside the window they're told to message him. The owner can cancel any booking, which always refunds in full.
+  - Bookings also show in coaching revenue (`coaching_payments`), and the existing refund webhook marks them refunded.
+- **Form check** (`api/form-check.ts`): PX Plus only, uses the same daily AI allowance. Only ~6 still frames from the clip are sent; the video stays on the phone. Uses `ANTHROPIC_API_KEY`; model defaults to `claude-sonnet-5-5` (override with `PX_FORM_MODEL`).
+- **Client progress**: Owner dashboard → Your clients, sorted by who needs a nudge. Built only from what clients share with PX Fitness; Life Coach and check-in details only if the client turned on check-in sharing.

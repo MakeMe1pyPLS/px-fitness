@@ -242,7 +242,7 @@ export function CoachSection() {
           {l.status === 'accepted' && (
             <>
               <p className="small muted">Your coach sees your recent workouts.</p>
-              <div className="setting-row"><div><b>Share check-ins</b><p className="small muted">Mood, energy, sleep, stress and soreness numbers from the last 2 weeks. Never your notes.</p></div><Switch label="Share check-ins with my coach" checked={l.share_checkins} onChange={(v) => social.setCoachCheckins(l.other_id, v).then(() => toast(v ? 'Check-ins shared with your coach' : 'Check-ins private again')).catch((e) => toast(errMsg(e)))} /></div>
+              <div className="setting-row"><div><b>Share check-ins</b><p className="small muted">Mood, energy, sleep, stress and soreness numbers from the last 2 weeks, plus your Life Coach habit and stress summary. Never your notes, wins or reflections.</p></div><Switch label="Share check-ins with my coach" checked={l.share_checkins} onChange={(v) => social.setCoachCheckins(l.other_id, v).then(() => toast(v ? 'Check-ins shared with your coach' : 'Check-ins private again')).catch((e) => toast(errMsg(e)))} /></div>
               <PayCoach coachId={l.other_id} />
               {notesFor(l.other_id).length > 0 && (
                 <div className="stack" style={{ gap: 6 }}>
@@ -317,7 +317,7 @@ function ConnectCoachSheet({ onClose }: { onClose: () => void }) {
 
 /** Owner only: who can coach under PX. The database checks it's really the owner. */
 
-function ClientSheet({ link, onClose }: { link: CoachLink; onClose: () => void }) {
+export function ClientSheet({ link, onClose }: { link: CoachLink; onClose: () => void }) {
   const s = useSocial();
   const toast = useToast();
   const [note, setNote] = useState('');
@@ -353,6 +353,16 @@ function ClientSheet({ link, onClose }: { link: CoachLink; onClose: () => void }
             </table>
           )}
         </section>
+        {link.client_shared.life && (
+          <section className="stack" data-testid="client-life">
+            <h3 className="eyebrow">Life Coach, last 7 days</h3>
+            <p className="small">
+              {link.client_shared.life.habits7 != null ? <>Habits done: <b className="tnum">{Math.round(link.client_shared.life.habits7 * 100)}%</b> ({link.client_shared.life.habitsSet} habit{link.client_shared.life.habitsSet === 1 ? '' : 's'}). </> : 'No habits picked yet. '}
+              {link.client_shared.life.stress7 != null && <>Average stress: <b className="tnum">{link.client_shared.life.stress7}</b> of 5.</>}
+            </p>
+            {link.client_shared.life.weekly && <p className="small muted">Weekly check (1–10): {Object.entries(link.client_shared.life.weekly).map(([k, v]) => `${LIFE_NAMES[k] ?? k} ${v}`).join(' · ')}</p>}
+          </section>
+        )}
         <section className="stack">
           <h3 className="eyebrow">Notes</h3>
           <form className="stack" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await social.addNote(link.other_id, note); setNote(''); toast('Note sent'); } catch (e2) { toast(errMsg(e2)); } setBusy(false); }}>
@@ -367,6 +377,8 @@ function ClientSheet({ link, onClose }: { link: CoachLink; onClose: () => void }
     </Sheet>
   );
 }
+
+const LIFE_NAMES: Record<string, string> = { sleep: 'Sleep', stress: 'Calm', energy: 'Energy', confidence: 'Confidence', relationships: 'People', purpose: 'Purpose' };
 
 // ── combat sports ──────────────────────────────────────────────────────────
 export function CombatCard() {

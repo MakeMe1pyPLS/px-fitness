@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { refreshAnnouncements } from '../components/Marquee';
 import { Sheet, social, useSocial, useToast } from '../components/core';
 import { CLOUD } from '../config';
+import { OwnerBookings } from './Booking';
+import { OwnerClients } from './OwnerClients';
 import { money, ROLE_BADGE, type Announcement } from '../lib/social';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -14,7 +16,7 @@ export function OwnerButton() {
   return (
     <>
       <button className="card owner-entry" onClick={() => setOpen(true)} data-testid="owner-open">
-        <span className="grow" style={{ textAlign: 'left' }}><span className="role-badge role-owner">{ROLE_BADGE.owner}</span><b style={{ display: 'block', marginTop: 6 }}>Owner dashboard</b><span className="small muted">Members, earnings and announcements</span></span>
+        <span className="grow" style={{ textAlign: 'left' }}><span className="role-badge role-owner">{ROLE_BADGE.owner}</span><b style={{ display: 'block', marginTop: 6 }}>Owner dashboard</b><span className="small muted">Clients, bookings, earnings and announcements</span></span>
       </button>
       {open && <OwnerSheet onClose={() => setOpen(false)} />}
     </>
@@ -40,10 +42,12 @@ function OwnerSheet({ onClose }: { onClose: () => void }) {
                 {tile(String(st.clients), 'coaching clients')}
                 {tile(money(st.coaching_30d_cents), 'coaching, 30 days', 'owner-coaching')}
               </div>
-              <p className="small muted">{st.members} people use the app. {st.plus_ending ? `${st.plus_ending} PX Plus member${st.plus_ending === 1 ? ' has' : 's have'} canceled and will end at the close of their month. ` : ''}Coaching all time: {money(st.coaching_cents)} ({st.payments_30d} payment{st.payments_30d === 1 ? '' : 's'} in the last 30 days). PX Plus a month = members × {CLOUD.plan.priceLabel.split('/')[0]}, before Square’s fees. All payments go to your Square account; see payouts and fees in your Square Dashboard.</p>
+              <p className="small muted">{st.members} people use the app. {st.plus_ending ? `${st.plus_ending} PX Plus member${st.plus_ending === 1 ? ' has' : 's have'} canceled and will end at the close of their month. ` : ''}{st.upcoming_sessions ? `${st.upcoming_sessions} booked session${st.upcoming_sessions === 1 ? '' : 's'} coming up. ` : ''}Coaching all time: {money(st.coaching_cents)} ({st.payments_30d} payment{st.payments_30d === 1 ? '' : 's'} in the last 30 days). PX Plus a month = members × {CLOUD.plan.priceLabel.split('/')[0]}, before Square’s fees. All payments go to your Square account; see payouts and fees in your Square Dashboard.</p>
             </>
           )}
         </section>
+        <OwnerClients />
+        <OwnerBookings />
         <AnnouncementsAdmin list={s.owner?.announcements ?? []} />
       </div>
     </Sheet>

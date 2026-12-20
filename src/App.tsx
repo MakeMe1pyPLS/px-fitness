@@ -1,5 +1,6 @@
 import { DEMO } from './config';
 import { Life } from './screens/Life';
+import { Book } from './screens/Booking';
 import { IdleScreensaver } from './components/Screensaver';
 import { PxMark } from './components/PxMark';
 import { useDevice } from './lib/useDevice';
@@ -112,6 +113,7 @@ function Shell() {
           {appRoute === 'coach' && <Coaching go={go} />}
           {appRoute === 'fight' && <Fight go={go} />}
           {appRoute === 'life' && <Life go={go} />}
+          {appRoute === 'book' && <Book go={go} />}
           {appRoute === 'biz' && <BizDesk go={go} />}
           {appRoute === 'biz-clients' && <BizClients />}
           {appRoute === 'biz-schedule' && <BizSchedule />}

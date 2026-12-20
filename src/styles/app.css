@@ -820,3 +820,25 @@ label.btn { cursor: pointer; }
 .rest-brain { display: grid; gap: 8px; margin-top: 12px; justify-items: center; }
 .rest-brain-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
 .rest-brain .math-opt { min-height: 44px; font-size: 17px; }
+/* Booking */
+.day-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.day-strip .chip { flex: none; }
+.slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.slot { min-height: 46px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.04); color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.slot:active { transform: scale(0.96); border-color: var(--ember); }
+.hours-row { display: grid; grid-template-columns: 1fr 1.3fr 1.3fr auto; gap: 6px; align-items: center; }
+.hours-row .input { padding-left: 8px; padding-right: 4px; min-width: 0; }
+.client-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.client-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #3ccf6e; }
+.client-row[data-state='slipping'] .client-dot { background: #ffd23f; }
+.client-row[data-state='quiet'] .client-dot { background: #ff4d4d; }
+.client-row[data-state='new'] .client-dot { background: var(--line-strong); }
+/* Form check */
+.form-frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.form-frames img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: #000; }
+.form-verdict { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-strong); }
+.form-verdict.v-solid { border-color: #3ccf6e; color: #3ccf6e; }
+.form-verdict.v-needs_work { border-color: #ffd23f; color: #ffd23f; }
+.form-verdict.v-unsafe { border-color: #ff4d4d; color: #ff4d4d; }
+.form-safety { border-left: 3px solid #ff4d4d; padding-left: 10px; }
+.form-cue { display: grid; gap: 4px; padding: 12px; border-radius: 12px; background: rgba(255, 90, 31, 0.1); border: 1px solid rgba(255, 90, 31, 0.4); }

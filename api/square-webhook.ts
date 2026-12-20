@@ -52,6 +52,7 @@ export async function handle(evt: Evt) {
       const r = o.refund ?? {};
       if (r.status !== 'COMPLETED' || !r.payment_id) return;
       await adminRest(`/coaching_payments?square_payment_id=eq.${enc(String(r.payment_id))}`, { method: 'PATCH', body: JSON.stringify({ status: 'refunded' }) });
+      await adminRest(`/bookings?square_payment_id=eq.${enc(String(r.payment_id))}`, { method: 'PATCH', body: JSON.stringify({ refunded: true }) });
       return;
     }
   }

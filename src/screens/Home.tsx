@@ -20,6 +20,7 @@ import { computeInsights } from '../lib/insights';
 import { budgetSummary } from '../lib/nutrition';
 import { withViewTransition } from '../lib/motion';
 import { BRAND } from '../brand';
+import { FormCheckSheet } from '../components/FormCheck';
 import { FidgetPad } from '../components/Fidget';
 import { campPhase } from '../lib/combat';
 import { buzz } from '../lib/fx';
@@ -63,6 +64,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const data = useData();
   const toast = useToast();
   const [sheet, setSheet] = useState<'checkin' | 'skip' | 'chat' | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [chatMood, setChatMood] = useState<{ label: string; value: number } | undefined>();
   const [focus, setFocus] = useState(() => { try { return localStorage.getItem('px:focus') === 'on'; } catch { return false; } });
   const toggleFocus = () => { const v = !focus; setFocus(v); buzz(v ? [8, 30, 8] : 6); try { localStorage.setItem('px:focus', v ? 'on' : 'off'); } catch { /* ignore */ } };
@@ -261,6 +263,15 @@ export function Home({ go }: { go: (r: Route) => void }) {
         </button>
       )}
 
+      <button className="card card-press row-between" onClick={() => go('book')} data-testid="book-card">
+        <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">1:1 with PX Fitness</span><b>Book a session: pick a time and pay in the app</b></span>
+        <span aria-hidden className="muted">›</span>
+      </button>
+      <button className="card card-press row-between" onClick={() => setFormOpen(true)} data-testid="form-card">
+        <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">Form check · PX Plus</span><b>Film a set, get coaching cues on your form</b></span>
+        <span aria-hidden className="muted">›</span>
+      </button>
+      {formOpen && <FormCheckSheet onClose={() => setFormOpen(false)} go={go} />}
       <button className="card card-press row-between" onClick={() => go('life')} data-testid="life-card">
         <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">Life Coach</span><b>{lifeLine(data)}</b></span>
         <span aria-hidden className="muted">›</span>
