@@ -213,3 +213,78 @@ function ScheduleEditor({ sch, onSaved }: { sch: Schedule; onSaved: () => void }
     </details>
   );
 }
+
+// ── Members' profile (You tab): upcoming sessions, book, cancel ─────────────────
+export function MySessionsCard({ go }: { go: (r: Route) => void }) {
+  const c = useCloud();
+  const toast = useToast();
+  const [sch, setSch] = useState<Schedule | null>(null);
+  const [mine, setMine] = useState<MyBooking[] | null>(null);
+  const [cancel, setCancel] = useState<MyBooking | null>(null);
+  const [auth, setAuth] = useState<null | 'signin' | 'signup'>(null);
+  const load = useCallback(async () => {
+    loadSchedule(cloud).then(setSch).catch(() => undefined);
+    if (cloud.get().session) myBookings(cloud).then(setMine).catch(() => setMine([])); else setMine(null);
+  }, []);
+  useEffect(() => { if (c.enabled) void load(); }, [c.enabled, c.session?.user.id, load]);
+
+  const s = sch?.settings;
+  const tz = s?.timezone ?? 'America/New_York';
+  const upcoming = (mine ?? []).filter((b) => b.status === 'confirmed' && Date.parse(b.ends_at) > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const past = (mine ?? []).filter((b) => !upcoming.includes(b)).slice(0, 5);
+  const open = !!s?.open;
+
+  return (
+    <section className="card stack" data-testid="my-sessions">
+      <div className="row-between">
+        <h2 className="eyebrow">1:1 sessions with PX Fitness</h2>
+        {s && <span className="small muted">{s.session_minutes} min · {s.price_cents ? money(s.price_cents) : 'Free'}</span>}
+      </div>
+      {!c.enabled ? (
+        <p className="small muted">Booking turns on once accounts are switched on in this version of the app.</p>
+      ) : !c.session ? (
+        <>
+          <p className="small">Train 1:1 with the coach. Pick a time and pay in the app; your sessions show up here.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-primary btn-sm" onClick={() => setAuth('signup')}>Create account to book</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => go('book')}>See open times</button>
+          </div>
+        </>
+      ) : mine === null ? (
+        <div className="skeleton" style={{ height: 64 }} aria-busy="true" />
+      ) : (
+        <>
+          {upcoming.length === 0
+            ? <p className="small muted" style={{ margin: 0 }}>{open ? 'No sessions booked yet.' : 'PX Fitness isn’t taking bookings right now.'}</p>
+            : upcoming.map((b) => (
+              <div key={b.id} className="session-row" data-testid="profile-booking">
+                <div className="session-date" aria-hidden>
+                  <span>{new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short' }).format(new Date(b.starts_at))}</span>
+                  <b>{new Intl.DateTimeFormat('en-US', { timeZone: tz, day: 'numeric' }).format(new Date(b.starts_at))}</b>
+                </div>
+                <div className="grow">
+                  <b>{whenLabel(b.starts_at, tz)}</b>
+                  <span className="small muted" style={{ display: 'block' }}>{s?.title ?? '1:1 session'}{s?.location ? ` · ${s.location}` : ''}{b.price_cents ? ` · ${money(b.price_cents)} paid` : ''}</span>
+                  {b.note && <span className="small muted" style={{ display: 'block' }}>“{b.note}”</span>}
+                </div>
+                <button className="link" onClick={() => setCancel(b)} data-testid="profile-booking-cancel">Cancel</button>
+              </div>
+            ))}
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-primary btn-sm" disabled={!open} onClick={() => go('book')} data-testid="profile-book">{upcoming.length ? 'Book another' : 'Book a session'}</button>
+          </div>
+          {s && open && <p className="small muted" style={{ margin: 0 }}>Cancel up to {s.cancel_hours} hours before for a full refund through Square.</p>}
+          {past.length > 0 && <details className="small"><summary>Past and cancelled</summary>{past.map((b) => <p key={b.id} style={{ margin: '6px 0' }}>{whenLabel(b.starts_at, tz)} · {b.status === 'canceled' ? `Cancelled${b.refunded ? ', refunded' : ''}` : 'Done'}</p>)}</details>}
+        </>
+      )}
+      {auth && <AuthSheet initial={auth} onClose={() => setAuth(null)} />}
+      {cancel && s && (
+        canClientCancel(cancel.starts_at, s.cancel_hours)
+          ? <ConfirmDialog title="Cancel this session?" body={`${whenLabel(cancel.starts_at, tz)}.${cancel.price_cents ? ` You’ll get ${money(cancel.price_cents)} back on your card through Square (usually 2–7 business days).` : ''}`} confirmLabel="Cancel session" danger
+              onCancel={() => setCancel(null)}
+              onConfirm={async () => { const b = cancel; setCancel(null); try { const r = await cancelBooking(cloud, b.id); toast(r.refunded ? 'Cancelled and refunded.' : 'Cancelled.'); void load(); } catch (e) { toast(errMsg(e)); } }} />
+          : <ConfirmDialog title="Too close to cancel here" body={`It’s less than ${s.cancel_hours} hours away. Message PX Fitness to change or cancel it.`} confirmLabel="OK" onCancel={() => setCancel(null)} onConfirm={() => setCancel(null)} />
+      )}
+    </section>
+  );
+}

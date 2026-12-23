@@ -874,3 +874,8 @@ label.btn { cursor: pointer; }
 .tile-risk .tile-note { color: var(--ember); font-weight: 700; }
 .finish-streak { margin: 0 0 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 90, 31, 0.45); background: rgba(255, 90, 31, 0.12); }
 .finish-streak b { color: var(--ember); font-size: 1.2em; }
+.session-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.session-row:first-of-type { border-top: 0; }
+.session-date { flex: none; width: 48px; height: 52px; border-radius: 12px; border: 1px solid rgba(255, 90, 31, 0.5); background: rgba(255, 90, 31, 0.1); display: grid; place-items: center; align-content: center; line-height: 1.05; }
+.session-date span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ember); font-weight: 700; }
+.session-date b { font-size: 20px; }
