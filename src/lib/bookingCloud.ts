@@ -12,13 +12,15 @@ const arr = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
 
 /** Public schedule (works signed out). */
 export async function loadSchedule(cloud: CloudLike): Promise<Schedule> {
-  const [s, h, d, b] = await Promise.all([
+  const gBusy = fetch('/api/busy').then((r) => (r.ok ? r.json() : { busy: [] })).then((j) => (Array.isArray(j?.busy) ? j.busy as Busy[] : [])).catch(() => [] as Busy[]);
+  const [s, h, d, b, g] = await Promise.all([
     cloud.req('/rest/v1/booking_settings?select=*&id=eq.1', { auth: false }),
     cloud.req('/rest/v1/booking_hours?select=id,weekday,start_min,end_min&order=weekday,start_min', { auth: false }),
     cloud.req('/rest/v1/booking_days_off?select=day&order=day', { auth: false }),
     cloud.req('/rest/v1/rpc/booked_slots', { method: 'POST', body: '{}', auth: false }),
+    gBusy,
   ]);
-  return { settings: sanitizeSettings(arr<Partial<BookingSettings>>(s)[0] ?? DEFAULT_SETTINGS), hours: arr(h), daysOff: arr<{ day: string }>(d).map((x) => x.day), busy: arr(b) };
+  return { settings: sanitizeSettings(arr<Partial<BookingSettings>>(s)[0] ?? DEFAULT_SETTINGS), hours: arr(h), daysOff: arr<{ day: string }>(d).map((x) => x.day), busy: [...arr<Busy>(b), ...g] };
 }
 
 export async function myBookings(cloud: CloudLike): Promise<MyBooking[]> {
@@ -50,3 +52,23 @@ export const addDayOff = (cloud: CloudLike, day: string) =>
 export const removeDayOff = (cloud: CloudLike, day: string) => cloud.req(`/rest/v1/booking_days_off?day=eq.${day}`, { method: 'DELETE' });
 
 export const money = (c: number) => (c % 100 ? `$${(c / 100).toFixed(2)}` : `$${c / 100}`);
+
+// ── owner: calendar integrations ──
+export interface CalStatus { feed_token: string; block_busy: boolean; google_email: string | null; google_connected: boolean; google_connected_at: string | null }
+export async function calendarStatus(cloud: CloudLike): Promise<CalStatus | null> {
+  return arr<CalStatus>(await cloud.req('/rest/v1/rpc/owner_calendar_status', { method: 'POST', body: '{}' }))[0] ?? null;
+}
+export const rotateFeed = async (cloud: CloudLike) => String(await cloud.req('/rest/v1/rpc/rotate_calendar_feed', { method: 'POST', body: '{}' }));
+export const setBlockBusy = (cloud: CloudLike, on: boolean) => cloud.req('/rest/v1/rpc/set_calendar_block_busy', { method: 'POST', body: JSON.stringify({ on_: on }) });
+export const googleStart = (cloud: CloudLike) => cloud.callApi('/api/google-calendar', { action: 'start' }) as Promise<{ url: string }>;
+export const googleDisconnect = (cloud: CloudLike) => cloud.callApi('/api/google-calendar', { action: 'disconnect' });
+export const feedUrl = (token: string, origin = (typeof location !== 'undefined' ? location.origin : '')) => `${origin}/api/calendar?t=${token}`;
+
+// ── owner: dashboard data ──
+export interface WeekRevenue { week_start: string; cents: number; payments: number }
+export async function ownerRevenue(cloud: CloudLike, weeks = 12): Promise<WeekRevenue[]> {
+  return arr<WeekRevenue>(await cloud.req('/rest/v1/rpc/owner_revenue', { method: 'POST', body: JSON.stringify({ weeks }) })).map((w) => ({ ...w, cents: Number(w.cents), payments: Number(w.payments) }));
+}
+export async function ownerNewMembers(cloud: CloudLike, days = 7): Promise<number> {
+  return Number(await cloud.req('/rest/v1/rpc/owner_new_members', { method: 'POST', body: JSON.stringify({ days }) })) || 0;
+}

@@ -33,3 +33,15 @@ test('no schedule set: breaks only after 3 empty days in a row', () => {
   assert.equal(workoutStreak(S('2026-12-10', '2026-12-14'), [], '2026-12-15').current, 1);
   assert.deepEqual(workoutStreak([], MWF, '2026-12-16'), { current: 0, best: 0, todayDone: false, todayIsTraining: true, atRisk: false });
 });
+
+import { schedule, crossedMilestone } from '../src/lib/frames';
+test('frames: GSAP-style positions resolve to absolute times', () => {
+  const t = (at: unknown, dur = 1) => ({ target: 'x', frames: [], dur, at: at as never });
+  const { items, duration } = schedule([t(undefined, 0.5), t('>'), t('<'), t('+=0.25', 0.5), t('-=0.2', 0.4), t('<+=0.1', 0.3), t(2, 0.2)]);
+  assert.deepEqual(items.map((i) => [i.start, +i.end.toFixed(2)]), [[0, 0.5], [0.5, 1.5], [0.5, 1.5], [1.75, 2.25], [2.05, 2.45], [2.15, 2.45], [2, 2.2]]);
+  assert.equal(+duration.toFixed(2), 2.45);
+});
+test('frames: streak milestones fire once when crossed', () => {
+  assert.equal(crossedMilestone(2, 3), 3); assert.equal(crossedMilestone(3, 4), null); assert.equal(crossedMilestone(6, 7), 7);
+  assert.equal(crossedMilestone(0, 1), null); assert.equal(crossedMilestone(99, 100), 100);
+});

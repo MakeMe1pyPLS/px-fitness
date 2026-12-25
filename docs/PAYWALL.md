@@ -158,3 +158,18 @@ history only.
   - Bookings also show in coaching revenue (`coaching_payments`), and the existing refund webhook marks them refunded.
 - **Form check** (`api/form-check.ts`): PX Plus only, uses the same daily AI allowance. Only ~6 still frames from the clip are sent; the video stays on the phone. Uses `ANTHROPIC_API_KEY`; model defaults to `claude-sonnet-5-5` (override with `PX_FORM_MODEL`).
 - **Client progress**: Owner dashboard → Your clients, sorted by who needs a nudge. Built only from what clients share with PX Fitness; Life Coach and check-in details only if the client turned on check-in sharing.
+
+## Calendar + owner dashboard (0010)
+
+**Owner dashboard** is now its own page (Home → Owner dashboard): today at a glance, 6 key numbers, revenue chart (12 weeks, paid through Square), this week's calendar, message a client, clients, bookings + hours, announcements, and an Integrations panel.
+
+**Calendar feed (no setup).** Dashboard → Integrations → Calendar feed. Copy the private link, or tap *Add to Apple Calendar* / *Add to Google Calendar*. Bookings (and cancellations) show up on their own; calendar apps refresh every few hours. Anyone with the link can read it, so **New link** replaces it.
+
+**Two-way Google Calendar (one-time setup in Google Cloud):**
+1. console.cloud.google.com → create a project → *APIs & Services* → enable **Google Calendar API**.
+2. *OAuth consent screen*: External, app name "PX Fitness", add scopes `calendar.events` and `calendar.freebusy`, add his Google account as a test user (or publish the app).
+3. *Credentials* → *Create OAuth client ID* → Web application. Authorized redirect URI: `https://px-fitness-five.vercel.app/api/google-calendar`.
+4. In Vercel env vars add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_TOKEN_KEY` (32 random bytes, base64: run `openssl rand -base64 32`). Redeploy.
+5. He opens the dashboard → Integrations → **Connect Google Calendar**.
+
+Then new bookings are added to his Google Calendar (and removed when cancelled), and with *Block times I'm busy* on, anything on his Google Calendar can't be booked. The Google token is stored encrypted and is never readable from the app.

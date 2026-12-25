@@ -36,7 +36,7 @@ const uuid = () => `00000000-0000-4000-9000-${String(Date.now() % 1e8).padStart(
 const pair = (a: string, b: string) => (a < b ? [a, b] : [b, a]);
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-interface DB { booking?: { settings: Row; hours: Row[]; off: Row[]; list: Row[] }; settings?: { require_approval: boolean; fee_bps: number }; apps?: Row[]; announcements?: Row[]; role: 'owner' | 'coach' | 'trainer' | null; staff: Row[]; profiles: Row[]; friendships: Row[]; photos: Row[]; cheers: Row[]; coach: Row[]; notes: Row[]; invites: Row[]; challenges: Row[]; members: Row[]; payouts: Row[]; offers: Row[]; payments: Row[]; events: Row[]; rsvps: Row[]; subs: Row[]; userData: Row | null }
+interface DB { cal?: { feed_token: string; block_busy: boolean; google_email: string | null; google_connected: boolean; google_connected_at: string | null }; booking?: { settings: Row; hours: Row[]; off: Row[]; list: Row[] }; settings?: { require_approval: boolean; fee_bps: number }; apps?: Row[]; announcements?: Row[]; role: 'owner' | 'coach' | 'trainer' | null; staff: Row[]; profiles: Row[]; friendships: Row[]; photos: Row[]; cheers: Row[]; coach: Row[]; notes: Row[]; invites: Row[]; challenges: Row[]; members: Row[]; payouts: Row[]; offers: Row[]; payments: Row[]; events: Row[]; rsvps: Row[]; subs: Row[]; userData: Row | null }
 
 const workout = (id: string, name: string, d: number, min: number, ex: string[], sets: number, short = false) => ({ id, name, date: day(d), minutes: min, short, exercises: ex, sets });
 
@@ -177,6 +177,20 @@ async function route(url: URL, method: string, body: any): Promise<Response> { /
   if (p === '/rest/v1/bookings') return json(200, bk.list.filter((b) => b.client_id === ME).sort((a, b) => b.starts_at.localeCompare(a.starts_at)));
   if (p === '/rest/v1/rpc/owner_bookings') return json(200, isOwner ? bk.list.map((b) => ({ ...b, client_name: prof(b.client_id)?.display_name ?? 'You (sample)', client_email: b.client_id === ME ? 'you@demo.px' : null })).sort((a: Row, b: Row) => String(a.starts_at).localeCompare(String(b.starts_at))) : []);
   if (p === '/rest/v1/rpc/owner_clients') return json(200, isOwner ? db.coach.filter((l) => l.coach_id === ME && l.status === 'accepted').map((l) => ({ client_id: l.client_id, display_name: prof(l.client_id)?.display_name ?? null, share_checkins: l.share_checkins, client_shared: l.client_shared, linked_at: l.created_at, updated_at: l.created_at })) : []);
+  // ── calendar + dashboard (0010), simulated ──
+  db.cal ??= { feed_token: 'demo'.padEnd(64, '0'), block_busy: true, google_email: null, google_connected: false, google_connected_at: null };
+  if (p === '/rest/v1/rpc/owner_calendar_status') return json(200, isOwner ? [db.cal] : []);
+  if (p === '/rest/v1/rpc/rotate_calendar_feed') { if (!isOwner) return json(403, { message: 'Owner only' }); db.cal.feed_token = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''); save(); return json(200, db.cal.feed_token); }
+  if (p === '/rest/v1/rpc/set_calendar_block_busy') { if (!isOwner) return json(403, { message: 'Owner only' }); db.cal.block_busy = !!body.on_; save(); return json(200, db.cal.block_busy); }
+  if (p === '/rest/v1/rpc/owner_revenue') {
+    if (!isOwner) return json(200, []);
+    const wk = (d: Date) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+    const n = Math.max(1, Math.min(52, Number(body?.weeks) || 12)), now = wk(new Date());
+    return json(200, Array.from({ length: n }, (_, i) => { const w = new Date(Date.parse(now + 'T00:00:00Z') - (n - 1 - i) * 7 * 864e5).toISOString().slice(0, 10); const ps = db.payments.filter((x) => x.status === 'paid' && wk(new Date(x.created_at)) === w); return { week_start: w, cents: ps.reduce((t, x) => t + x.amount_cents, 0), payments: ps.length }; }));
+  }
+  if (p === '/rest/v1/rpc/owner_new_members') return json(200, isOwner ? db.profiles.filter((x) => Date.parse(x.created_at ?? 0) > Date.now() - 7 * 864e5).length : 0);
+  if (p === '/api/busy') return json(200, { busy: [] });
+  if (p === '/api/google-calendar') return json(503, { error: 'Google Calendar can’t connect in demo mode. On the real app, connect it here after adding the Google keys in Vercel.', code: 'not_configured' });
   if (p === '/rest/v1/rpc/px_events') return json(200, db.events.filter((e) => !e.cancelled && db.staff.some((x) => x.user_id === e.coach_id && x.role !== 'trainer')).map(eventView));
   if (p === '/rest/v1/announcements') {
     const now = new Date().toISOString();

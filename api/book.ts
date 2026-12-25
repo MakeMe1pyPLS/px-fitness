@@ -7,6 +7,7 @@
 // people can't book the same time.
 import { adminRest, env, fail, getUser, json } from './_shared';
 import { idem, money, square, SquareError } from './_square';
+import { addEvent, googleBusy, removeEvent } from './_google';
 import { canClientCancel, isBookable, sanitizeSettings, type BookingHours, type Busy } from '../src/lib/booking';
 
 export const config = { runtime: 'edge' };
@@ -34,7 +35,7 @@ export default async function handler(req: Request): Promise<Response> {
   if (body?.action === 'cancel') {
     const id = String(body?.id ?? '');
     if (!/^[0-9a-f-]{36}$/.test(id)) return fail('Pick a booking.', 400, 'bad_id');
-    const b = (await rows<{ id: string; client_id: string; starts_at: string; status: string; price_cents: number; square_payment_id: string | null; refunded: boolean }>(`/bookings?select=*&id=eq.${id}`))[0];
+    const b = (await rows<{ id: string; client_id: string; starts_at: string; status: string; price_cents: number; square_payment_id: string | null; refunded: boolean; google_event_id: string | null }>(`/bookings?select=*&id=eq.${id}`))[0];
     if (!b || b.status !== 'confirmed') return fail('That booking isn’t active.', 404, 'not_found');
     const isOwner = (await ownerId()) === user.id;
     if (!isOwner && b.client_id !== user.id) return fail('That booking isn’t yours.', 403, 'forbidden');
@@ -47,6 +48,7 @@ export default async function handler(req: Request): Promise<Response> {
       catch (e) { return fail(e instanceof SquareError ? `Refund failed: ${e.message}` : 'Refund failed. Nothing was cancelled; try again.', 502, 'refund_failed'); }
     }
     await adminRest(`/bookings?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'canceled', canceled_by: isOwner ? 'owner' : 'client', refunded, updated_at: new Date().toISOString() }) });
+    if (b.google_event_id) await removeEvent(b.google_event_id);
     // The refund webhook also marks the payment refunded; do it now so totals update immediately.
     if (refunded) await adminRest(`/coaching_payments?square_payment_id=eq.${encodeURIComponent(b.square_payment_id!)}`, { method: 'PATCH', body: JSON.stringify({ status: 'refunded' }) });
     return json({ ok: true, refunded });
@@ -61,7 +63,9 @@ export default async function handler(req: Request): Promise<Response> {
     rows<{ day: string }>('/booking_days_off?select=day'),
     (async () => { const r = await adminRest('/rpc/booked_slots', { method: 'POST', body: '{}' }); const j = await r.json().catch(() => []); return (Array.isArray(j) ? j : []) as Busy[]; })(),
   ]);
-  const slot = isBookable(startsAt, settings, hours, off.map((d) => d.day), busy);
+  // Also block times he's busy in Google Calendar (if connected), checked right before charging.
+  const gBusy = await googleBusy(new Date().toISOString(), new Date(Date.now() + (settings.max_days_ahead + 1) * 864e5).toISOString());
+  const slot = isBookable(startsAt, settings, hours, off.map((d) => d.day), [...busy, ...gBusy]);
   if (!slot) return fail('That time was just taken or isn’t available. Pick another.', 409, 'taken');
   const price = settings.price_cents;
   const sourceId = String(body?.sourceId ?? '');
@@ -97,6 +101,11 @@ export default async function handler(req: Request): Promise<Response> {
     }
   }
   await adminRest(`/bookings?id=eq.${held.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed', square_payment_id: paymentId, updated_at: new Date().toISOString() }) });
+  // Add it to his Google Calendar (best effort; the booking stands either way).
+  const who = (await rows<{ display_name: string }>(`/social_profiles?select=display_name&user_id=eq.${user.id}`))[0]?.display_name || user.email || 'Member';
+  const eventId = await addEvent({ bookingId: held.id, start: slot.start, end: slot.end, location: settings.location || undefined,
+    summary: `PX ${settings.title} · ${who}`, description: [price ? `Paid ${'$'}${(price / 100).toFixed(2)} through Square` : 'Free session', note ? `Client note: ${note}` : '', user.email ? `Email: ${user.email}` : ''].filter(Boolean).join('\n') });
+  if (eventId) await adminRest(`/bookings?id=eq.${held.id}`, { method: 'PATCH', body: JSON.stringify({ google_event_id: eventId }) });
   if (paymentId) {
     await adminRest('/coaching_payments?on_conflict=square_payment_id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({
       coach_id: owner, client_id: user.id, offer_name: settings.title.slice(0, 60), amount_cents: price, fee_cents: 0, currency: 'usd',

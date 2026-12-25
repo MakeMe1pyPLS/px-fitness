@@ -1,4 +1,6 @@
 import { VideoDemo, hasVideo } from '../components/VideoDemo';
+import { celebrate } from '../components/Moment';
+import { crossedMilestone } from '../lib/frames';
 import { workoutStreak } from '../lib/streak';
 import { RestBrain } from '../components/Fidget';
 import { FormCheckSheet } from '../components/FormCheck';
@@ -130,7 +132,7 @@ export function Workout({ go, onComplete }: { go: (r: Route) => void; onComplete
         <PickSheet title="Add exercise" data={data} options={allExercises(data.customExercises)} onClose={() => setSheet(null)}
           onPick={(id) => { store.addExercise(s.id, id); setSheet(null); }} search />
       )}
-      {sheet?.kind === 'finish' && <FinishSheet s={s} total={total} done={done} onClose={() => setSheet(null)} onSave={(effort, note, feelings) => { store.finishSession(s.id, effort, note, feelings); onComplete(s.id); }} />}
+      {sheet?.kind === 'finish' && <FinishSheet s={s} total={total} done={done} onClose={() => setSheet(null)} onSave={(effort, note, feelings) => { const today = toDateKey(new Date()); const td = data.profile?.trainingDays ?? []; const before = workoutStreak(data.sessions, td, today).current; store.finishSession(s.id, effort, note, feelings); const after = workoutStreak(store.get().sessions, td, today).current; const ms = crossedMilestone(before, after); const sets = s.exercises.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0); celebrate(ms ? { kind: 'streak', big: String(ms), unit: 'days', title: `${ms}-day workout streak!`, sub: ms >= 30 ? 'That’s a habit now. Legendary.' : 'Rest days never break it. Keep stacking.' } : { kind: 'workout', big: after > 0 ? String(after) : undefined, unit: after > 0 ? (after === 1 ? 'day streak' : 'day streak') : undefined, title: 'Workout done', sub: `${sets} set${sets === 1 ? '' : 's'} logged. ${after > 1 ? 'Streak alive.' : 'Day one of your streak.'}` }); onComplete(s.id); }} />}
       {confirmEnd && (
         <ConfirmDialog title="End this workout?" body={done ? `Your ${done} logged sets are kept in history as an unfinished session. It won’t count as a completed day.` : 'Nothing has been logged yet, so this session will be discarded.'}
           confirmLabel="End workout" onCancel={() => setConfirmEnd(false)} onConfirm={() => { store.endSessionEarly(s.id); setConfirmEnd(false); go('home'); }} />

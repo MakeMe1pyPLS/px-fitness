@@ -5,11 +5,32 @@ import { ConfirmDialog, Sheet, Switch, cloud, useCloud, useToast, type Route } f
 import { AuthSheet } from '../components/Account';
 import { SquareCard } from '../components/SquareCard';
 import { canClientCancel, dayLabel, minutesLabel, openSlots, timeLabel, type BookingHours, type BookingSettings, type Slot } from '../lib/booking';
+import { buildIcs, googleCalendarUrl, type CalEvent } from '../lib/ics';
+import { celebrate } from '../components/Moment';
 import { addDayOff, book, cancelBooking, loadSchedule, money, myBookings, ownerBookings, removeDayOff, saveHours, saveSettings, type MyBooking, type OwnerBooking, type Schedule } from '../lib/bookingCloud';
+
+// ── Add to calendar (Google link, or an .ics file for Apple/Outlook) ──
+export function sessionEvent(b: { id: string; starts_at: string; ends_at: string; note?: string | null }, s?: BookingSettings | null): CalEvent {
+  return { uid: b.id, start: b.starts_at, end: b.ends_at, title: `${s?.title ?? '1:1 session'} · PX Fitness`, location: s?.location || undefined,
+    description: ['Your 1:1 session with PX Fitness.', b.note ? `Your note: ${b.note}` : '', s ? `Cancel up to ${s.cancel_hours} hours before in the app for a full refund.` : ''].filter(Boolean).join('\n') };
+}
+export function AddToCalendar({ ev, compact }: { ev: CalEvent; compact?: boolean }) {
+  const ics = () => {
+    const blob = new Blob([buildIcs([ev], { name: 'PX Fitness' })], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = 'px-fitness-session.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  return (
+    <div className={`row wrap${compact ? '' : ' add-cal'}`} style={{ gap: 8 }} data-testid="add-to-calendar">
+      <a className="btn btn-outline btn-sm" href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer">Google Calendar</a>
+      <button className="btn btn-outline btn-sm" onClick={ics}>Apple / Outlook</button>
+    </div>
+  );
+}
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.');
 const tzName = (tz: string) => { try { return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'long' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value ?? tz; } catch { return tz; } };
-const whenLabel = (iso: string, tz: string) => `${new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(iso))} · ${timeLabel(Date.parse(iso), tz)}`;
+export const whenLabel = (iso: string, tz: string) => `${new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(iso))} · ${timeLabel(Date.parse(iso), tz)}`;
 
 // ── Members: pick a time, pay, done ───────────────────────────────────────────
 export function Book({ go }: { go: (r: Route) => void }) {
@@ -53,7 +74,7 @@ export function Book({ go }: { go: (r: Route) => void }) {
           <h2 className="eyebrow">Your sessions</h2>
           {upcoming.map((b) => (
             <div key={b.id} className="row-between" data-testid="my-booking">
-              <span><b>{whenLabel(b.starts_at, tz)}</b>{b.note && <span className="small muted" style={{ display: 'block' }}>{b.note}</span>}</span>
+              <span><b>{whenLabel(b.starts_at, tz)}</b>{b.note && <span className="small muted" style={{ display: 'block' }}>{b.note}</span>}<span style={{ display: 'block', marginTop: 6 }}><AddToCalendar compact ev={sessionEvent(b, s)} /></span></span>
               <button className="link" onClick={() => setCancel(b)} data-testid="booking-cancel">Cancel</button>
             </div>
           ))}
@@ -104,7 +125,27 @@ function BookSheet({ slot, settings, onClose, onBooked }: { slot: Slot; settings
   const toast = useToast();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const done = (r: { receiptUrl: string | null }) => { toast(`Booked: ${dayLabel(slot.day)}, ${slot.label}.${r.receiptUrl ? ' Square emailed your receipt.' : ''}`); onBooked(); };
+  const [booked, setBooked] = useState<{ b: MyBooking; receipt: boolean } | null>(null);
+  const done = (r: { booking: MyBooking; receiptUrl: string | null }) => {
+    setBooked({ b: r.booking, receipt: !!r.receiptUrl });
+    const d = new Date(r.booking.starts_at);
+    celebrate({ kind: 'booked', month: new Intl.DateTimeFormat('en-US', { timeZone: settings.timezone, month: 'short' }).format(d), day: new Intl.DateTimeFormat('en-US', { timeZone: settings.timezone, day: 'numeric' }).format(d), title: 'You’re booked', sub: `${dayLabel(slot.day)} at ${slot.label}. See you there.` });
+  };
+  if (booked) return (
+    <Sheet title="You’re booked" onClose={onBooked}>
+      <div className="stack" data-testid="book-confirm">
+        <div className="confirm-ticket">
+          <span className="eyebrow">{settings.title}</span>
+          <b className="confirm-when">{dayLabel(slot.day)} · {slot.label}</b>
+          <span className="small muted">{settings.session_minutes} minutes{settings.location ? ` · ${settings.location}` : ''}{booked.b.price_cents ? ` · ${money(booked.b.price_cents)} paid` : ''}</span>
+        </div>
+        <span className="label">Add it to your calendar</span>
+        <AddToCalendar ev={sessionEvent(booked.b, settings)} />
+        <p className="small muted" style={{ margin: 0 }}>{booked.receipt ? 'Square emailed your receipt. ' : ''}It’s in You → 1:1 sessions too. Cancel up to {settings.cancel_hours} hours before for a full refund.</p>
+        <button className="btn btn-primary btn-block" onClick={onBooked} data-testid="book-done">Done</button>
+      </div>
+    </Sheet>
+  );
   return (
     <Sheet title={`${dayLabel(slot.day)} · ${slot.label}`} onClose={onClose}>
       <div className="stack" data-testid="book-sheet">
@@ -266,6 +307,7 @@ export function MySessionsCard({ go }: { go: (r: Route) => void }) {
                   <b>{whenLabel(b.starts_at, tz)}</b>
                   <span className="small muted" style={{ display: 'block' }}>{s?.title ?? '1:1 session'}{s?.location ? ` · ${s.location}` : ''}{b.price_cents ? ` · ${money(b.price_cents)} paid` : ''}</span>
                   {b.note && <span className="small muted" style={{ display: 'block' }}>“{b.note}”</span>}
+                  <span style={{ display: 'block', marginTop: 6 }}><AddToCalendar compact ev={sessionEvent(b, s)} /></span>
                 </div>
                 <button className="link" onClick={() => setCancel(b)} data-testid="profile-booking-cancel">Cancel</button>
               </div>
@@ -286,5 +328,39 @@ export function MySessionsCard({ go }: { go: (r: Route) => void }) {
           : <ConfirmDialog title="Too close to cancel here" body={`It’s less than ${s.cancel_hours} hours away. Message PX Fitness to change or cancel it.`} confirmLabel="OK" onCancel={() => setCancel(null)} onConfirm={() => setCancel(null)} />
       )}
     </section>
+  );
+}
+
+/** Home: reminder for the next booked session (within 7 days), with a live countdown. */
+export function NextSessionCard({ go }: { go: (r: Route) => void }) {
+  const c = useCloud();
+  const [next, setNext] = useState<{ b: MyBooking; s: BookingSettings | null } | null>(null);
+  useEffect(() => {
+    if (!c.enabled || !c.session) { setNext(null); return; }
+    let live = true;
+    Promise.all([myBookings(cloud), loadSchedule(cloud).catch(() => null)]).then(([list, sch]) => {
+      const n = list.filter((b) => b.status === 'confirmed' && Date.parse(b.ends_at) > Date.now()).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+      if (live) setNext(n && Date.parse(n.starts_at) - Date.now() < 7 * 864e5 ? { b: n, s: sch?.settings ?? null } : null);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [c.enabled, c.session?.user.id]);
+  if (!next) return null;
+  const tz = next.s?.timezone ?? 'America/New_York';
+  const ms = Date.parse(next.b.starts_at) - Date.now();
+  const h = Math.max(0, Math.round(ms / 3600000));
+  const away = ms < 0 ? 'Happening now' : h < 1 ? 'Starts within the hour' : h < 24 ? `In ${h} hour${h === 1 ? '' : 's'}` : `In ${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'}`;
+  return (
+    <button className="card card-press next-session" onClick={() => go('you')} data-testid="next-session">
+      <div className="session-date" aria-hidden>
+        <span>{new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short' }).format(new Date(next.b.starts_at))}</span>
+        <b>{new Intl.DateTimeFormat('en-US', { timeZone: tz, day: 'numeric' }).format(new Date(next.b.starts_at))}</b>
+      </div>
+      <span className="grow" style={{ textAlign: 'left' }}>
+        <span className="eyebrow">Your next 1:1 · {away}</span>
+        <b style={{ display: 'block' }}>{whenLabel(next.b.starts_at, tz)}</b>
+        {next.s?.location && <span className="small muted">{next.s.location}</span>}
+      </span>
+      <span aria-hidden className="muted">›</span>
+    </button>
   );
 }

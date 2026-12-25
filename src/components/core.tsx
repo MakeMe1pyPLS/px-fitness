@@ -28,8 +28,8 @@ export function useSocial() {
 }
 
 // ── Routing (hash names only: works inside sandboxed hosts) ───────────────
-export type Route = 'welcome' | 'onboarding' | 'home' | 'workout' | 'progress' | 'insights' | 'you' | 'friends' | 'fight' | 'diet' | 'diet-meals' | 'diet-prep' | 'diet-budget' | 'diet-grocery' | 'diet-near' | 'diet-prefs' | 'diet-saved' | 'coach' | 'biz' | 'biz-clients' | 'biz-schedule' | 'biz-pay' | 'biz-setup' | 'life' | 'book';
-const ROUTES: Route[] = ['welcome', 'onboarding', 'home', 'workout', 'progress', 'insights', 'you', 'friends', 'fight', 'diet', 'diet-meals', 'diet-prep', 'diet-budget', 'diet-grocery', 'diet-near', 'diet-prefs', 'diet-saved', 'coach', 'biz', 'biz-clients', 'biz-schedule', 'biz-pay', 'biz-setup', 'life', 'book'];
+export type Route = 'welcome' | 'onboarding' | 'home' | 'workout' | 'progress' | 'insights' | 'you' | 'friends' | 'fight' | 'diet' | 'diet-meals' | 'diet-prep' | 'diet-budget' | 'diet-grocery' | 'diet-near' | 'diet-prefs' | 'diet-saved' | 'coach' | 'biz' | 'biz-clients' | 'biz-schedule' | 'biz-pay' | 'biz-setup' | 'life' | 'book' | 'owner';
+const ROUTES: Route[] = ['welcome', 'onboarding', 'home', 'workout', 'progress', 'insights', 'you', 'friends', 'fight', 'diet', 'diet-meals', 'diet-prep', 'diet-budget', 'diet-grocery', 'diet-near', 'diet-prefs', 'diet-saved', 'coach', 'biz', 'biz-clients', 'biz-schedule', 'biz-pay', 'biz-setup', 'life', 'book', 'owner'];
 
 export function useRoute(fallback: Route): [Route, (r: Route) => void] {
   const read = () => {

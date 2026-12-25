@@ -3,6 +3,7 @@
 // Each is about a minute; personal bests are kept on this device.
 
 import React, { useEffect, useRef, useState } from 'react';
+import { celebrate } from './Moment';
 import { buzz } from '../lib/fx';
 import { INKS, checkTap, extendPattern, flashMs, getBest, mathProblem, mirrorPuzzle, nbackScore, nbackStream, nextLevel, nextN, pickWord, restItem, sameCells, saveBest, scramble, sequenceProblem, stroopCard, isTarget, type InkId, type Problem, type RestItem, type SeqProblem } from '../lib/brain';
 
@@ -42,6 +43,14 @@ export function FidgetPad({ onStart }: { onStart?: () => void }) {
   );
 }
 
+const GAME_NAME: Record<string, string> = { recall: 'Recall', focus: 'Focus', math: 'Math', sequence: 'Sequence', mirror: 'Mirror', unscramble: 'Unscramble' };
+/** Save a score; if it beats a real previous best (not the very first game), celebrate it. */
+function newBest(game: Parameters<typeof saveBest>[0], score: number, prev: number): boolean {
+  const beat = saveBest(game, score);
+  if (beat && prev > 0) celebrate({ kind: 'best', big: String(score), title: 'New personal best', sub: `${GAME_NAME[game] ?? 'Brain game'}: up from ${prev}. Your brain is warmed up.` });
+  return beat;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function Best({ n, label, fresh }: { n: number; label: string; fresh?: boolean }) {
   return <span className="small muted tnum" aria-live="polite">{fresh ? <b className="going">New best: {n}</b> : n ? `Best: ${n} ${label}` : ''}</span>;
@@ -70,7 +79,7 @@ function Recall() {
     setLit(c); setTimeout(() => setLit((x) => (x === c ? null : x)), 160);
     if (r === 'wrong') {
       buzz([30, 40, 30]); setBad(c); setPhase('over');
-      const score = seq.length - 1; if (saveBest('recall', score)) { setBest(score); setFresh(true); }
+      const score = seq.length - 1; if (newBest('recall', score, best)) { setBest(score); setFresh(true); }
       return;
     }
     buzz(8);
@@ -105,7 +114,7 @@ function Focus() {
     if (left <= 0) return;
     const t = setTimeout(() => {
       const l = left - 1; setLeft(l);
-      if (l === 0) { buzz([10, 60, 10]); if (saveBest('focus', scoreRef.current)) { setBest(scoreRef.current); setFresh(true); } }
+      if (l === 0) { buzz([10, 60, 10]); if (newBest('focus', scoreRef.current, best)) { setBest(scoreRef.current); setFresh(true); } }
     }, 1000);
     return () => clearTimeout(t);
   }, [left]);
@@ -151,7 +160,7 @@ function MathSprint() {
     if (left <= 0) return;
     const t = setTimeout(() => {
       const l = left - 1; setLeft(l);
-      if (l === 0) { buzz([10, 60, 10]); if (saveBest('math', scoreRef.current)) { setBest(scoreRef.current); setFresh(true); } }
+      if (l === 0) { buzz([10, 60, 10]); if (newBest('math', scoreRef.current, best)) { setBest(scoreRef.current); setFresh(true); } }
     }, 1000);
     return () => clearTimeout(t);
   }, [left]);
@@ -198,7 +207,7 @@ function Sequence() {
   };
   const next = () => {
     const k = n + 1; setPicked(null);
-    if (k >= ROUND) { setOn(false); if (saveBest('sequence', score)) { setBest(score); setFresh(true); } return; }
+    if (k >= ROUND) { setOn(false); if (newBest('sequence', score, best)) { setBest(score); setFresh(true); } return; }
     setN(k); setP(sequenceProblem(lv.level));
   };
   if (!on) return (
@@ -286,7 +295,7 @@ function Mirror() {
     buzz([30, 40, 30]); setReveal(true);
     setTimeout(() => {
       setReveal(false); const left = lives - 1; setLives(left);
-      if (left <= 0) { setOn(false); if (saveBest('mirror', score)) { setBest(score); setFresh(true); } return; }
+      if (left <= 0) { setOn(false); if (newBest('mirror', score, best)) { setBest(score); setFresh(true); } return; }
       const l = Math.max(1, level - 1); setLevel(l); setPz(mirrorPuzzle(l)); setMine([]);
     }, 1400);
   };
@@ -335,7 +344,7 @@ function Unscramble() {
   const deal = (lv: number, rec: string[]) => { const w = pickWord(lv, rec); setWord(w); setTiles(scramble(w)); setUsed([]); setHint(false); setRecent([...rec, w].slice(-8)); };
   useEffect(() => {
     if (left <= 0) return;
-    const t = setTimeout(() => { const l = left - 1; setLeft(l); if (l === 0) { buzz([10, 60, 10]); setLast(word); if (saveBest('unscramble', scoreRef.current)) { setBest(scoreRef.current); setFresh(true); } } }, 1000);
+    const t = setTimeout(() => { const l = left - 1; setLeft(l); if (l === 0) { buzz([10, 60, 10]); setLast(word); if (newBest('unscramble', scoreRef.current, best)) { setBest(scoreRef.current); setFresh(true); } } }, 1000);
     return () => clearTimeout(t);
   }, [left, word]);
   useEffect(() => { if (left <= 0 || !word) return; const t = setTimeout(() => setHint(true), 8000); return () => clearTimeout(t); }, [word, left]);

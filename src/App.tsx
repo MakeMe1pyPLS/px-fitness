@@ -1,6 +1,8 @@
 import { DEMO } from './config';
+import { MomentHost } from './components/Moment';
 import { Life } from './screens/Life';
 import { Book } from './screens/Booking';
+import { OwnerDashboard } from './screens/Owner';
 import { IdleScreensaver } from './components/Screensaver';
 import { PxMark } from './components/PxMark';
 import { useDevice } from './lib/useDevice';
@@ -114,6 +116,7 @@ function Shell() {
           {appRoute === 'fight' && <Fight go={go} />}
           {appRoute === 'life' && <Life go={go} />}
           {appRoute === 'book' && <Book go={go} />}
+          {appRoute === 'owner' && <OwnerDashboard go={go} />}
           {appRoute === 'biz' && <BizDesk go={go} />}
           {appRoute === 'biz-clients' && <BizClients />}
           {appRoute === 'biz-schedule' && <BizSchedule />}
@@ -134,6 +137,7 @@ function Shell() {
       {resetPw && <NewPasswordSheet onClose={() => setResetPw(false)} />}
 
       <IdleScreensaver />
+      <MomentHost />
       <nav className="nav" aria-label="Main">
         <div className="nav-inner" style={{ gridTemplateColumns: `repeat(${hasProfile || coachView ? tabs.length : 1}, 1fr)` }}>
           <span className="nav-brand" aria-hidden><PxMark size={40} /><span>PX Fitness</span></span>

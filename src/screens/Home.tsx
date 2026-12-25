@@ -1,4 +1,5 @@
 import { TrainTodayCard } from './FriendsExtras';
+import { NextSessionCard } from './Booking';
 import { workoutStreak } from '../lib/streak';
 import { AnnouncementCards } from '../components/Marquee';
 import { OwnerButton } from './Owner';
@@ -126,7 +127,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
       </Reveal>
       {focus && <p className="focus-note focus-keep" data-testid="focus-note">Focus view: just the next thing. Tap Focus again to see everything.</p>}
       <AnnouncementCards />
-      <OwnerButton />
+      <OwnerButton go={go} />
 
       {promo && !coached && (
         <Reveal i={i++} className="promo" role="note">
@@ -164,7 +165,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
 
       <div className="tiles">
         <Reveal i={i++} className="tile"><span className="tile-k">Weekly sessions</span><b className="tile-v"><CountUp value={weekDone} delay={80} /><span className="tile-s"> / {goal} goal</span></b></Reveal>
-        <Reveal i={i++} className={'tile' + (streak.atRisk ? ' tile-risk' : '')} title="Counts your workout days. Rest days never break it; only missing a scheduled workout day does."><span className="tile-k">Workout streak</span><b className="tile-v" data-testid="tile-streak"><CountUp value={streak.current} delay={140} /><span className="tile-s"> {streak.current === 1 ? 'day' : 'days'}{streak.best > streak.current ? ` · best ${streak.best}` : ''}</span></b><span className="tile-note">{streak.atRisk ? 'Train today to keep it going' : streak.todayIsTraining || streak.todayDone ? 'Rest days don’t break it' : 'Rest day: your streak is safe'}</span></Reveal>
+        <Reveal i={i++} className={'tile' + (streak.atRisk ? ' tile-risk' : '')} title="Counts your workout days. Rest days never break it; only missing a scheduled workout day does."><span className="tile-k">Workout streak{streak.current >= 3 && <svg className="streak-flame" viewBox="0 0 24 24" aria-hidden><path d="M12 2c1 3.5 4.5 5.5 4.5 10a4.5 4.5 0 01-9 0c0-2 .8-3.3 2-4.5.2 1.6 1 2.6 2 3 0-3 .3-5.6.5-8.5z" /></svg>}</span><b className="tile-v" data-testid="tile-streak"><CountUp value={streak.current} delay={140} /><span className="tile-s"> {streak.current === 1 ? 'day' : 'days'}{streak.best > streak.current ? ` · best ${streak.best}` : ''}</span></b><span className="tile-note">{streak.atRisk ? 'Train today to keep it going' : streak.todayIsTraining || streak.todayDone ? 'Rest days don’t break it' : 'Rest day: your streak is safe'}</span></Reveal>
         <Reveal i={i++} className={'tile' + (checkin ? ' tile-done' : '')}><span className="tile-k">Next check-in</span><b className="tile-v" data-testid="tile-checkin">{!p.checkinsEnabled ? 'Off' : checkin ? <span className="row" style={{ gap: 6 }}><span className="tick-pop"><Icon.check size={18} /></span>Done</span> : 'Today'}</b></Reveal>
         <button className="tile tile-btn reveal in" style={{ ['--i' as string]: i++ }} onClick={() => go(budget ? 'diet-budget' : 'diet')}>
           <span className="tile-k">Meal budget</span>
@@ -256,6 +257,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
         </button>
       )}
 
+      <NextSessionCard go={go} />
       <button className="card card-press row-between" onClick={() => go('book')} data-testid="book-card">
         <span className="stack" style={{ gap: 2, textAlign: 'left' }}><span className="eyebrow">1:1 with PX Fitness</span><b>Book a session: pick a time and pay in the app</b></span>
         <span aria-hidden className="muted">›</span>

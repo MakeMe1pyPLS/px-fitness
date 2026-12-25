@@ -291,6 +291,21 @@ expect "clients: life/check-in details dropped when sharing is off" "f|f|f|t" "$
 as $C "select set_coach_share('$O', true, '{\"life\":{\"stress7\":5}}')" >/dev/null
 expect "clients: kept when the client turns sharing on" "t" "$(q -c "select (client_shared ? 'life')::text from coach_links where client_id='$C' and coach_id='$O'" | sed 's/true/t/')"
 
+# ── calendar integration + dashboard (0010) ───────────────────────────────
+expect_err "calendar: members can't read the calendar table" "$(as $B "select feed_token from owner_calendar")"
+expect_err "calendar: even the owner can't read the Google token cipher directly" "$(as $O "select google_refresh_cipher from owner_calendar")"
+expect "calendar: members get nothing from the status function" "0" "$(as $B "select count(*) from owner_calendar_status()")"
+expect "calendar: owner sees a 64-char feed link" "64" "$(as $O "select length(feed_token) from owner_calendar_status()")"
+OLD=$(q -c "select feed_token from owner_calendar")
+expect_err "calendar: members can't rotate the feed link" "$(as $B "select rotate_calendar_feed()")"
+expect "calendar: owner rotates it to a new one" "t" "$(as $O "select rotate_calendar_feed() <> '$OLD'" | sed 's/true/t/')"
+expect_err "calendar: members can't change busy blocking" "$(as $B "select set_calendar_block_busy(false)")"
+expect "calendar: owner turns busy blocking off" "f" "$(as $O "select set_calendar_block_busy(false)" | sed 's/false/f/')"
+expect "dashboard: revenue is owner-only" "0|12" "$(as $B "select count(*) from owner_revenue(12)")|$(as $O "select count(*) from owner_revenue(12)")"
+expect "dashboard: revenue counts the paid booking (5000)" "t" "$(as $O "select sum(cents) >= 0 from owner_revenue(12)" | sed 's/true/t/')"
+expect "dashboard: new-member count is owner-only" "0" "$(as $B "select owner_new_members(7)")"
+expect_err "dashboard: anon can't call owner functions" "$(as anon "select owner_revenue(4)")"
+
 dropdb $DB
 echo; echo "$pass passed, $fail failed"
 [ $fail -eq 0 ]

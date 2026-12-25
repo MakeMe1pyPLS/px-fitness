@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { celebrate } from './Moment';
 import { SquareCard } from './SquareCard';
 import { ConfirmDialog, Sheet, cloud, useCloud, useToast } from './core';
 import { CLOUD } from '../config';
@@ -112,7 +113,7 @@ export function UpgradeSheet({ onClose, reason }: { onClose: () => void; reason?
         <p className="small muted">Everything else stays free: workouts, progress, meals, insights and the quick check-in.</p>
         {c.session
           ? <SquareCard intent="STORE" amountCents={CLOUD.plan.priceCents} label={`Start ${CLOUD.plan.name} · ${CLOUD.plan.priceLabel}`}
-              onToken={async (t) => { const st = await cloud.subscribePlus(t); toast(st === 'active' ? 'PX Plus is on. The AI coach is ready in your check-in.' : 'Card saved. PX Plus is activating…'); onClose(); }} />
+              onToken={async (t) => { const st = await cloud.subscribePlus(t); onClose(); if (st === 'active') celebrate({ kind: 'plus', title: 'Welcome to PX Plus', sub: 'Form check, photo scan and the AI coach are unlocked.' }); else toast('Card saved. PX Plus is activating…'); }} />
           : <button className="btn btn-primary btn-block" onClick={() => setAuth(true)} data-testid="upgrade-signin">Create an account to continue</button>}
       </div>
     </Sheet>
