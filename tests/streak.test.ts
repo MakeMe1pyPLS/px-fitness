@@ -45,3 +45,10 @@ test('frames: streak milestones fire once when crossed', () => {
   assert.equal(crossedMilestone(2, 3), 3); assert.equal(crossedMilestone(3, 4), null); assert.equal(crossedMilestone(6, 7), 7);
   assert.equal(crossedMilestone(0, 1), null); assert.equal(crossedMilestone(99, 100), 100);
 });
+
+import { stepAt } from '../src/lib/technique';
+test('technique: caption follows the step being shown', () => {
+  const s = [0, 1.5, 3.2];
+  assert.equal(stepAt(0, s), 0); assert.equal(stepAt(1.3, s), 0); assert.equal(stepAt(1.47, s), 1); // small look-ahead so the caption isn't late
+  assert.equal(stepAt(2, s), 1); assert.equal(stepAt(3.2, s), 2); assert.equal(stepAt(99, s), 2); assert.equal(stepAt(1, []), 0);
+});

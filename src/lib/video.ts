@@ -43,9 +43,12 @@ export function setLocalVideo(id: string, url: string | null) {
   if (url) v[id] = url; else delete v[id];
   try { localStorage.setItem(LOCAL, JSON.stringify(v)); } catch { /* ignore */ }
 }
-export function videoFor(id: string): { video: ParsedVideo; local: boolean } | null {
+export function videoFor(id: string): { video: ParsedVideo; local: boolean; steps?: number[] } | null {
   const l = localVideos()[id];
   if (l) { const v = parseVideo(l); if (v) return { video: v, local: true }; }
-  const p = VIDEOS[id] ? parseVideo(VIDEOS[id]) : null;
-  return p ? { video: p, local: false } : null;
+  const e = VIDEOS[id];
+  const url = typeof e === 'string' ? e : e?.url;
+  const p = url ? parseVideo(url) : null;
+  const steps = typeof e === 'object' && e && Array.isArray(e.steps) ? e.steps.filter((n) => Number.isFinite(n) && n >= 0) : undefined;
+  return p ? { video: p, local: false, ...(steps?.length ? { steps } : {}) } : null;
 }

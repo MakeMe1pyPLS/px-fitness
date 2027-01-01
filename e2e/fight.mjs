@@ -70,6 +70,19 @@ await step('lesson path: start lesson 1, diagram, practice, move on', async () =
   assert.match(await page.getByTestId('lesson-next').innerText(), /Footwork/);
   assert.equal((await page.evaluate(() => globalThis.__kova.get().fightLearn.stance.count)), 1);
 });
+await step('technique player: stage, steps, mirror, favourite move', async () => {
+  await page.getByTestId('lesson-stance').click();
+  const tp = page.getByTestId('technique-player');
+  await tp.waitFor();
+  assert.equal(await tp.getAttribute('data-mode'), 'breakdown');
+  await page.getByTestId('tech-step').nth(2).click();
+  assert.equal(await page.getByTestId('tech-step').nth(2).getAttribute('aria-selected'), 'true');
+  await page.getByTestId('tech-mirror').click();
+  assert.equal(await page.getByTestId('tech-mirror').getAttribute('aria-pressed'), 'true');
+  await page.getByTestId('tech-fav').click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('fav-moves').waitFor();
+});
 await step('plan links straight to the lessons it recommends', async () => {
   await page.getByTestId('learn-jab').click();
   assert.match(await page.getByTestId('lesson-sheet').innerText(), /most important punch/);

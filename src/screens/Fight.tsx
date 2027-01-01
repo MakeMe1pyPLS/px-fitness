@@ -4,7 +4,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, store, useData, useToast, type Route } from '../components/core';
 import { FightDiagram } from '../components/FightArt';
-import { VideoDemo } from '../components/VideoDemo';
+import { TechniquePlayer } from '../components/TechniquePlayer';
+import { videoFor } from '../lib/video';
+import { favourites } from '../lib/technique';
 import { LESSONS, FACING_LABEL, buildTips, facingFrom, lessonsFor, strategy, type Facing, type Lesson } from '../lib/fightLessons';
 import { SlidingPicker } from '../components/motion';
 import { buzz } from '../lib/fx';
@@ -186,6 +188,9 @@ function FacingCard({ me, imperial, onLesson }: { me: { sport?: Sport; stance?: 
 
 // ── Lesson path ─────────────────────────────────────────────────────────
 function LessonPath({ lessons, progress, onOpen }: { lessons: Lesson[]; progress: Record<string, { count: number }>; onOpen: (l: Lesson) => void }) {
+  const [favs, setFavs] = useState<string[]>(() => favourites());
+  useEffect(() => { const on = () => setFavs(favourites()); window.addEventListener('px:favs', on); return () => window.removeEventListener('px:favs', on); }, []);
+  const favList = lessons.filter((l) => favs.includes(l.id));
   const done = lessons.filter((l) => progress[l.id]?.count).length;
   const next = lessons.find((l) => !progress[l.id]?.count);
   const units = [...new Set(lessons.map((l) => l.unit))];
@@ -194,6 +199,12 @@ function LessonPath({ lessons, progress, onOpen }: { lessons: Lesson[]; progress
       <div className="row-between"><h2 className="eyebrow">Learn to fight</h2><b className="small tnum" data-testid="lessons-done">{done} of {lessons.length}</b></div>
       <div className="progress-track"><div className="progress-fill" style={{ width: `${(done / lessons.length) * 100}%` }} /></div>
       {next && <button className="btn btn-primary btn-block" onClick={() => onOpen(next)} data-testid="lesson-next">{done ? 'Next lesson' : 'Start lesson 1'}: {next.title}</button>}
+      {favList.length > 0 && (
+        <div className="stack" style={{ gap: 6 }} data-testid="fav-moves">
+          <span className="small" style={{ fontWeight: 700 }}>Your favourite moves</span>
+          <div className="row wrap" style={{ gap: 6 }}>{favList.map((l) => <button key={l.id} className="chip fav-chip" onClick={() => onOpen(l)}>♥ {l.title}</button>)}</div>
+        </div>
+      )}
       {units.map((u) => (
         <div key={u} className="stack" style={{ gap: 6 }}>
           <span className="small muted" style={{ fontWeight: 700 }}>{u}</span>
@@ -202,7 +213,7 @@ function LessonPath({ lessons, progress, onOpen }: { lessons: Lesson[]; progress
             return (
               <button key={l.id} className={'lesson-row' + (c ? ' done' : '') + (next?.id === l.id ? ' next' : '')} onClick={() => onOpen(l)} data-testid={`lesson-${l.id}`}>
                 <span className="lesson-n tnum" aria-hidden>{c ? '✓' : n}</span>
-                <span className="grow" style={{ textAlign: 'left' }}>{l.title}</span>
+                <span className="grow" style={{ textAlign: 'left' }}>{l.title}{favs.includes(l.id) && <span className="fav-mark" aria-label="Favourite"> ♥</span>}</span>
                 <span className="small muted">{c ? `Practiced ${plural(c, 'time')}` : next?.id === l.id ? 'Up next' : ''}</span>
               </button>
             );
@@ -213,7 +224,7 @@ function LessonPath({ lessons, progress, onOpen }: { lessons: Lesson[]; progress
   );
 }
 
-function LessonSheet({ lesson: l, me, done, onClose, next }: { lesson: Lesson; me: { sport?: Sport; heightCm?: number; weightKg?: number }; done: number; onClose: () => void; next: () => void }) {
+function LessonSheet({ lesson: l, me, done, onClose, next }: { lesson: Lesson; me: { sport?: Sport; stance?: Stance; heightCm?: number; weightKg?: number }; done: number; onClose: () => void; next: () => void }) {
   const toast = useToast();
   const [drill, setDrill] = useState(false);
   const tips = buildTips(me);
@@ -222,8 +233,8 @@ function LessonSheet({ lesson: l, me, done, onClose, next }: { lesson: Lesson; m
       <div className="stack" data-testid="lesson-sheet">
         <p className="small muted" style={{ margin: 0 }}>{l.unit}</p>
         <p style={{ margin: 0 }}>{l.why}</p>
-        <VideoDemo id={l.id} title={l.title} />
-        <FightDiagram kind={l.diagram} />
+        <TechniquePlayer key={l.id} lesson={l} southpaw={me.stance === 'southpaw'} />
+        {videoFor(l.id) && <FightDiagram kind={l.diagram} />}
         <div><b className="small">How to do it</b><ol className="steps-list">{l.steps.map((x) => <li key={x}>{x}</li>)}</ol></div>
         <div><b className="small">Common mistakes</b><ul className="tips tips-avoid">{l.mistakes.map((x) => <li key={x}>{x}</li>)}</ul></div>
         {l.id === 'stance' && me.sport && <p className="small muted" style={{ margin: 0 }}>Left-handed or more comfortable the other way? Try southpaw: right foot forward, and mirror everything.</p>}
